@@ -11,9 +11,15 @@ name: Observability CI
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**.md']     # prose changes do not need a 20-minute cluster run
   pull_request:
     branches: [main]
+    paths-ignore: ['docs/**', '**.md']
   workflow_dispatch:
+
+concurrency:                                # a newer push supersedes a run still in progress
+  group: observability-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
