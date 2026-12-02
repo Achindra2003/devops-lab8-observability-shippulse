@@ -31,7 +31,18 @@ function step(title, fn) {
   }
 }
 
-const docker = (image, entrypoint, args, opts = {}) => execFileSync('docker',
+// Registries blip (a GHCR "EOF" failed the first CI run): pull explicitly, up to 3 attempts.
+const pulled = new Set();
+function pull(image) {
+  if (pulled.has(image)) return;
+  for (let i = 1; ; i++) {
+    try { execFileSync('docker', ['pull', '-q', image], { stdio: 'pipe' }); break; }
+    catch (e) { if (i === 3) throw e; execFileSync(process.execPath, ['-e', 'setTimeout(()=>{},5000)']); }
+  }
+  pulled.add(image);
+}
+
+const docker = (image, entrypoint, args, opts = {}) => pull(image) ?? execFileSync('docker',
   ['run', '--rm', '-i', '-v', `${MON}:/monitoring:ro`, '-w', '/monitoring', '--entrypoint', entrypoint, image, ...args],
   { encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'], ...opts });
 
@@ -78,6 +89,7 @@ if (want('dashboards')) {
 if (want('manifests')) {
   step('kubeconform (app manifests + PrometheusRules, CRDs from the datreeio catalog)', () => {
     const yaml = execSync('kubectl kustomize k8s', { encoding: 'utf8' }) + '---\n' + allPrometheusRules();
+    pull(KUBECONFORM);
     return execFileSync('docker', ['run', '--rm', '-i', KUBECONFORM, '-strict', '-summary', '-kubernetes-version', '1.32.0',
       '-schema-location', 'default',
       '-schema-location', 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json',
