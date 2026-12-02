@@ -188,3 +188,20 @@ tests:
               summary: ShipPulse is running with fewer replicas than desired
               description: Only 2 ShipPulse replicas are available.
               runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsereplicasunavailable
+
+  # 10. Recovery: ShipPulseDown keeps firing 1 min after the target is back (keep_firing_for), so the
+  #     symptoms it inhibits (whose 1m windows still hold the outage) cannot page in between.
+  - interval: 15s
+    input_series:
+      - series: 'up{job="shippulse",namespace="shippulse",pod="a"}'
+        values: '1x20 0x20 1x20'
+    alert_rule_test:
+      - eval_time: 10m45s
+        alertname: ShipPulseDown
+        exp_alerts:
+          - exp_labels: { severity: critical, service: shippulse, namespace: shippulse }
+            exp_annotations:
+              summary: No ShipPulse Pod is up — shipping is unavailable
+              description: Prometheus has not scraped a single healthy ShipPulse target for 30 s.
+              runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsedown
+      - { eval_time: 12m, alertname: ShipPulseDown, exp_alerts: [] }

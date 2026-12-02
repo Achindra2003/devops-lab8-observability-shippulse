@@ -47,7 +47,7 @@
 | Command | What it proves |
 | :--- | :--- |
 | `npm test` (22) | metrics format, exact counting, chaos validation, alert-sink |
-| `npm run check:monitoring` | `promtool check` and 9 promtool tests, `amtool check-config` and 9 route tests, dashboard lint, kubeconform of 13 objects |
+| `npm run check:monitoring` | `promtool check` and 10 promtool tests, `amtool check-config` and 9 route tests, dashboard lint, kubeconform of 13 objects |
 | `npm run validate` | live stack, every target and dashboard query, exact counting, 4 real incidents with delivery, inhibition and resolve timings |
 | `npm run compare:naive` | naive vs this design: blips, tail latency, alert storm, broken alerting path |
 | GitHub Actions | all of the static gates, then an e2e run on a fresh kind cluster |

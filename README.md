@@ -74,7 +74,7 @@ graph LR
 | 100 % failures → page | FastBurn fired after 110 s; `oncall-pager` notified at 111 s; team chat not notified |
 | One page for one problem | 4 alerts firing (fast burn, slow burn, synthetic probe, naive shadow) → **1** notification; the rest inhibited |
 | Resolve notification | arrived 85 s after the fix |
-| Rule unit tests | 9 promtool tests (healthy, fast burn, slow burn, blip, tail latency, outage, black-box, crash loop, replicas) |
+| Rule unit tests | 10 promtool tests (healthy, fast burn, slow burn, blip, tail latency, outage, black-box, crash loop, replicas) |
 | Routing tests | 9/9 amtool cases (labels → receiver) |
 
 Naive vs production (`npm run compare:naive`): flapping on blips, the mean hiding the tail, the alert storm, and a broken alerting path. Results go in `docs/evidence/06-naive-vs-production.txt`.

@@ -48,7 +48,7 @@ ShipPulse, the zero-dependency Node.js service that the Lab 7 pipelines deploy, 
 - **Alertmanager.** A version-controlled routing tree: critical alerts to `oncall-pager`, warnings to `team-chat`, plus grouping, three inhibition rules and a dead man's switch.
 - **Grafana.** A 25-panel dashboard provisioned from a ConfigMap.
 - **Proof.**
-  - Static: 22 unit tests, 9 promtool rule tests, 9 amtool route tests, dashboard lint, kubeconform.
+  - Static: 22 unit tests, 10 promtool rule tests, 9 amtool route tests, dashboard lint, kubeconform.
   - Live: `npm run validate`, 4 real incidents.
   - Comparison: `npm run compare:naive`.
   - CI: GitHub Actions runs the static gates, then an end-to-end incident on a fresh cluster.
@@ -141,7 +141,7 @@ shippulse_build_info{version="2.0.0",commit="…",built_by="local",build_number=
 The windows follow the Google SRE Workbook's multi-window, multi-burn-rate pattern, **time-compressed** for a lab session: 5m/1m and 30m/5m instead of 1h/5m and 6h/30m on a 30-day SLO. The long window proves the burn matters; the short one makes the alert resolve quickly. Every alert carries `summary`, `description` and a `runbook_url` into [`RUNBOOK.md`](RUNBOOK.md).
 
 ### Unit tests for the rules
-`promtool test rules` feeds synthetic series and asserts the exact alerts, labels and annotations. The nine cases:
+`promtool test rules` feeds synthetic series and asserts the exact alerts, labels and annotations. The ten cases:
 
 1. Healthy service: error ratio is exactly 0, not "no data".
 2. Fast burn pages.
@@ -152,6 +152,7 @@ The windows follow the Google SRE Workbook's multi-window, multi-burn-rate patte
 7. Black-box failure.
 8. Crash loop.
 9. Replicas unavailable.
+10. Recovery: `ShipPulseDown` keeps firing for 1 minute after the target is back, so its symptoms cannot leak a page.
 
 ---
 
@@ -182,7 +183,7 @@ inhibit_rules:
 - **Delivery is recorded.** Every receiver is a webhook into **alert-sink**, which stores the receiver, status, alerts and group key. That is how the suite proves who was told, once, and that the resolve message arrived.
 
 ![Screenshot 03: static gates](screenshots/03-static-gates.png)  
-*Figure 5: Static gates: 22 unit tests, lint, promtool (rules check + 9 tests), amtool (config + 9 routes), dashboard lint, kubeconform (13 objects).*
+*Figure 5: Static gates: 22 unit tests, lint, promtool (rules check + 10 tests), amtool (config + 9 routes), dashboard lint, kubeconform (13 objects).*
 
 ![Screenshot 07: routing](screenshots/07-alertmanager-routing.png)  
 *Figure 6: The routing tree Alertmanager actually runs, and every notification alert-sink received, by receiver.*
@@ -289,6 +290,8 @@ Full write-up in [`SELF_LEARNING.md`](SELF_LEARNING.md).
 | Healthy-baseline check saw a 50 % error ratio | the previous run's incident was still inside the 5 m window | the warm-up waits for the window to clear — measure the measurement |
 | All 40 test requests hit one Pod | HTTP keep-alive reuses one connection, so kube-proxy balances only once | a new connection per request (`agent: false`) |
 | "One notification carries both Pods" failed | the Pods crossed the threshold in different evaluations; Alertmanager sent the first, then the group update after `group_interval` | the correct assertion is one alert group (one `groupKey`), not one first message |
+| After an outage, on-call got a page for `ShipPulseSyntheticProbeFailing` 15 s after `ShipPulseDown` resolved | inhibition lasts only while the source fires; the probe's 1-minute window still held the outage when the source cleared | `keep_firing_for: 1m` on `ShipPulseDown`, so the cause outlives its symptoms; promtool test 10 pins it |
+| "One page for one problem" counted an extra notification | a *resolved* message from the previous run's crash loop arrived inside the window | count only *firing* notifications |
 | Alertmanager cluster status `disabled` | one replica has no gossip cluster | accepted for a single replica |
 | Every docs push started a 20-minute e2e run | no path filter | `paths-ignore` for docs, and `concurrency` cancels superseded runs |
 

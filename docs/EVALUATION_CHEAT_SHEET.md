@@ -54,7 +54,7 @@ npm run check:monitoring                   # promtool + amtool tests
 | Incident A: 100 % failures | FastBurn fired 110 s → page at 111 s; 4 alerts firing → **1** page; resolved 85 s after the fix |
 | Incident B: 20 % slow | p95 **2.09 s** vs mean **0.29 s**; team-chat at 119 s; naive average alert silent |
 | CI e2e (fresh runner) | 19/19: page at 103 s, resolved 60 s after the fix |
-| Tests | 22 unit tests, 9 promtool, 9 amtool route cases, kubeconform 13 objects |
+| Tests | 22 unit tests, 10 promtool, 9 amtool route cases, kubeconform 13 objects |
 | SLO maths | budget 1 %; page at 14.4x (5m AND 1m); ticket at 6x (30m AND 5m) |
 
 ## 4. Likely questions — short answers

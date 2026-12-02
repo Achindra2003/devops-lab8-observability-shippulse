@@ -143,7 +143,7 @@ section('3. Incident A — every shipment fails (error-budget fast burn, critica
     check('Alertmanager inhibits the symptoms (slow burn, synthetic probe) while the fast burn is firing',
       synth.value && slow.value && inhibited('ShipPulseSyntheticProbeFailing') && inhibited('ShipPulseErrorBudgetSlowBurn'),
       `inhibitedBy: probe=${inhibited('ShipPulseSyntheticProbeFailing')}, slow burn=${inhibited('ShipPulseErrorBudgetSlowBurn')}`);
-    const extra = [...await delivered({ receiver: 'oncall-pager', since }), ...await delivered({ receiver: 'team-chat', since })]
+    const extra = [...await delivered({ receiver: 'oncall-pager', since, status: 'firing' }), ...await delivered({ receiver: 'team-chat', since, status: 'firing' })]
       .flatMap((n) => n.alerts.map((a) => a.alertname)).filter((a) => a !== 'ShipPulseErrorBudgetFastBurn');
     const firingNow = (await promAlerts()).filter((a) => a.state === 'firing' && a.labels.service === 'shippulse').map((a) => a.labels.alertname);
     check('one page for one problem', extra.length === 0,

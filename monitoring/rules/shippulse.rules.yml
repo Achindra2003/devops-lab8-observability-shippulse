@@ -86,6 +86,10 @@ groups:
         # absent() turns "no healthy target at all" into a signal.
         expr: absent(up{job="shippulse", namespace="shippulse"} == 1)
         for: 30s
+        # Stay firing 1 min after recovery: the symptoms it inhibits (the black-box probe's 1m window)
+        # clear later than it does. Without this, ShipPulseDown resolved and 15 s later the still-firing
+        # probe alert paged on-call for an outage that was already over (seen in a validate run).
+        keep_firing_for: 1m
         labels:
           severity: critical
           service: shippulse
