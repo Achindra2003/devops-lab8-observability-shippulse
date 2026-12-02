@@ -1,0 +1,81 @@
+# kube-prometheus-stack 94.4.0 — values for the ShipPulse observability lab (DevOps Lab 8, Achindra Sharma 2547105)
+# Installs: Prometheus Operator, Prometheus v3.16.0, Alertmanager v0.35.1, Grafana 13.3.2,
+# node-exporter and kube-state-metrics. Everything ShipPulse-specific is added as code on top:
+#   monitoring/rules/*.yml          -> PrometheusRule objects (rendered by scripts/up.js)
+#   monitoring/alertmanager/*.yml   -> Secret "alertmanager-shippulse" (useExistingSecret below)
+#   monitoring/dashboards/*.json    -> ConfigMaps labelled grafana_dashboard=1 (picked up by the Grafana sidecar)
+
+# kind runs etcd, the scheduler, controller-manager and kube-proxy bound to 127.0.0.1 inside the node,
+# so Prometheus cannot scrape them. Without these switches the stack ships with alerts that are
+# permanently firing (TargetDown, KubeSchedulerDown, ...) and everyone learns to ignore alerts.
+kubeEtcd: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeProxy: { enabled: false }
+defaultRules:
+  rules:
+    etcd: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeControllerManager: false
+    kubeProxy: false
+    windows: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090                      # http://localhost:9090
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 2d
+    externalUrl: http://localhost:9090   # alert links in notifications point at the host port
+    # Select every ServiceMonitor / PodMonitor / PrometheusRule in the cluster, not only the ones
+    # labelled with this Helm release: the app team owns its monitoring objects in its own namespace.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 400Mi }
+      limits: { memory: 1Gi }
+
+alertmanager:
+  service:
+    type: NodePort
+    nodePort: 30093                      # http://localhost:9093
+  alertmanagerSpec:
+    # The routing tree lives in monitoring/alertmanager/alertmanager.yml (tested with amtool),
+    # applied as the Secret below by scripts/up.js — not inlined into these values.
+    useExistingSecret: true
+    configSecret: alertmanager-shippulse
+    externalUrl: http://localhost:9093
+    resources:
+      requests: { cpu: 20m, memory: 48Mi }
+
+grafana:
+  admin:
+    existingSecret: grafana-admin        # created by scripts/up.js from the git-ignored .env
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: 30300                      # http://localhost:3000
+  grafana.ini:
+    # Read-only anonymous viewers so dashboards can be screenshotted headlessly; editing needs admin.
+    auth.anonymous:
+      enabled: true
+      org_role: Viewer
+    dashboards:
+      default_home_dashboard_path: /tmp/dashboards/shippulse-slo.json
+  sidecar:
+    dashboards:
+      searchNamespace: ALL               # dashboards ship with the app, in the shippulse namespace
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 10m, memory: 32Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 10m, memory: 24Mi }

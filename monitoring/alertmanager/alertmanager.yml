@@ -1,0 +1,83 @@
+# Alertmanager configuration for ShipPulse (DevOps Lab 8, Achindra Sharma 2547105).
+# Applied as Secret "alertmanager-shippulse" by scripts/up.js; checked and route-tested with amtool
+# by scripts/check-monitoring.js (cases in monitoring/alertmanager/route-tests.json).
+#
+# Receivers are webhooks into alert-sink (k8s/alert-sink.yaml), which records every delivery so the
+# validation suite can prove *who* was notified, *once*, and that the resolve message arrived too.
+# In a real team these would be PagerDuty (oncall-pager), Slack (team-chat), a heartbeat service
+# such as healthchecks.io (deadmans-switch) and a ticket queue (platform-inbox).
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: platform-inbox               # anything not matched below: cluster/platform alerts
+  group_by: [alertname, namespace]       # one notification per problem, not one per Pod
+  group_wait: 10s                        # wait for siblings of the first alert before notifying
+  group_interval: 30s                    # batch changes to an already-notified group
+  repeat_interval: 4h                    # remind if still firing
+  routes:
+    # Dead man's switch: Watchdog always fires. If these notifications STOP, the alerting pipeline
+    # (Prometheus -> Alertmanager -> receiver) is broken and no other alert can reach anyone.
+    - matchers: [alertname = "Watchdog"]
+      receiver: deadmans-switch
+      group_wait: 0s
+      group_interval: 30s
+      repeat_interval: 1m
+
+    # InfoInhibitor exists only to inhibit info-level alerts; never notify it.
+    - matchers: [alertname = "InfoInhibitor"]
+      receiver: blackhole
+
+    # Shadow alerts for the naive-vs-production experiment: measured, never paged.
+    - matchers: [team = "naive"]
+      receiver: naive-inbox
+      group_wait: 0s
+      group_interval: 10s
+
+    # The ShipPulse team's own alerts.
+    - matchers: [service = "shippulse"]
+      receiver: team-chat
+      routes:
+        - matchers: [severity = "critical"]
+          receiver: oncall-pager
+          group_wait: 5s
+          repeat_interval: 1h
+        - matchers: [severity = "warning"]
+          receiver: team-chat
+
+inhibit_rules:
+  # The service is completely down: every other ShipPulse alert is a symptom of that.
+  - source_matchers: [alertname = "ShipPulseDown"]
+    target_matchers: [service = "shippulse", alertname != "ShipPulseDown"]
+    equal: [namespace]
+  # A fast burn already paged; the slow burn and the failing synthetic probe describe the same pain.
+  - source_matchers: [alertname = "ShipPulseErrorBudgetFastBurn"]
+    target_matchers: [alertname =~ "ShipPulseErrorBudgetSlowBurn|ShipPulseSyntheticProbeFailing"]
+    equal: [namespace]
+  # Standard: a critical alert silences the warning-level alert of the same name and namespace.
+  - source_matchers: [severity = "critical"]
+    target_matchers: [severity = "warning"]
+    equal: [alertname, namespace]
+
+receivers:
+  - name: oncall-pager
+    webhook_configs:
+      - url: http://alert-sink.shippulse.svc.cluster.local:9095/hook/oncall-pager
+        send_resolved: true
+  - name: team-chat
+    webhook_configs:
+      - url: http://alert-sink.shippulse.svc.cluster.local:9095/hook/team-chat
+        send_resolved: true
+  - name: deadmans-switch
+    webhook_configs:
+      - url: http://alert-sink.shippulse.svc.cluster.local:9095/hook/deadmans-switch
+        send_resolved: false
+  - name: naive-inbox
+    webhook_configs:
+      - url: http://alert-sink.shippulse.svc.cluster.local:9095/hook/naive-inbox
+        send_resolved: true
+  - name: platform-inbox
+    webhook_configs:
+      - url: http://alert-sink.shippulse.svc.cluster.local:9095/hook/platform-inbox
+        send_resolved: true
+  - name: blackhole

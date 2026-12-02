@@ -1,0 +1,58 @@
+# Synthetic users: a steady 10 req/s so rates, error ratios and percentiles always have data,
+# and the black-box view of the service (its own /metrics on :9000).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: loadgen
+  labels: { app: loadgen }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: loadgen }
+  template:
+    metadata:
+      labels: { app: loadgen }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: loadgen
+          image: shippulse:dev
+          command: ["node", "loadgen.js"]
+          ports:
+            - { name: metrics, containerPort: 9000 }
+          env:
+            - { name: TARGET, value: "http://shippulse.shippulse.svc.cluster.local" }
+            - { name: RPS, value: "10" }
+          resources:
+            requests: { cpu: 20m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 96Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: loadgen
+  labels: { app: loadgen }
+spec:
+  selector: { app: loadgen }
+  ports:
+    - { name: metrics, port: 9000, targetPort: metrics }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: loadgen
+  labels: { app: loadgen }
+spec:
+  selector:
+    matchLabels: { app: loadgen }
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s

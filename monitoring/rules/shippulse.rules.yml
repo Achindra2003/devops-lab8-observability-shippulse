@@ -1,0 +1,175 @@
+# ShipPulse recording and alerting rules (plain Prometheus rule format).
+# - checked and unit-tested by promtool: monitoring/tests/shippulse.rules.test.yml (npm run check:monitoring)
+# - wrapped into a PrometheusRule object and applied by scripts/up.js
+#
+# SLO: 99 % of POST /api/ship requests succeed (error budget = 1 %).
+# Burn rate = error ratio / error budget: 1 means the budget lasts exactly the SLO period; 14.4 means
+# it is gone 14.4x faster. Alerts use the multi-window, multi-burn-rate pattern from the Google SRE
+# Workbook (ch. 5), with windows time-compressed for a lab session:
+#   page   (critical): burn > 14.4 over 5m AND 1m    (production: 1h AND 5m)
+#   ticket (warning):  burn > 6    over 30m AND 5m   (production: 6h AND 30m)
+# The long window proves the burn is significant; the short window makes the alert resolve quickly
+# once the problem stops.
+groups:
+  - name: shippulse.sli
+    interval: 15s
+    rules:
+      # --- request and error rates of the SLI (POST /api/ship) -------------------------------------
+      - record: namespace:shippulse_ship_requests:rate1m
+        expr: sum by (namespace) (rate(shippulse_http_requests_total{job="shippulse", route="/api/ship"}[1m]))
+      - record: namespace:shippulse_ship_requests:rate5m
+        expr: sum by (namespace) (rate(shippulse_http_requests_total{job="shippulse", route="/api/ship"}[5m]))
+      - record: namespace:shippulse_ship_requests:rate30m
+        expr: sum by (namespace) (rate(shippulse_http_requests_total{job="shippulse", route="/api/ship"}[30m]))
+
+      # "or 0 * requests": a 5xx series only exists after the first 5xx, so without it the error ratio
+      # of a perfectly healthy service would be "no data" instead of 0.
+      - record: namespace:shippulse_ship_error_ratio:rate1m
+        expr: |
+          (
+            sum by (namespace) (rate(shippulse_http_requests_total{job="shippulse", route="/api/ship", code=~"5.."}[1m]))
+            or 0 * namespace:shippulse_ship_requests:rate1m
+          ) / namespace:shippulse_ship_requests:rate1m
+      - record: namespace:shippulse_ship_error_ratio:rate5m
+        expr: |
+          (
+            sum by (namespace) (rate(shippulse_http_requests_total{job="shippulse", route="/api/ship", code=~"5.."}[5m]))
+            or 0 * namespace:shippulse_ship_requests:rate5m
+          ) / namespace:shippulse_ship_requests:rate5m
+      - record: namespace:shippulse_ship_error_ratio:rate30m
+        expr: |
+          (
+            sum by (namespace) (rate(shippulse_http_requests_total{job="shippulse", route="/api/ship", code=~"5.."}[30m]))
+            or 0 * namespace:shippulse_ship_requests:rate30m
+          ) / namespace:shippulse_ship_requests:rate30m
+
+      # --- burn rates and remaining budget (dashboard) ----------------------------------------------
+      - record: namespace:shippulse_ship_burn_rate:1m
+        expr: namespace:shippulse_ship_error_ratio:rate1m / 0.01
+      - record: namespace:shippulse_ship_burn_rate:5m
+        expr: namespace:shippulse_ship_error_ratio:rate5m / 0.01
+      - record: namespace:shippulse_ship_burn_rate:30m
+        expr: namespace:shippulse_ship_error_ratio:rate30m / 0.01
+      - record: namespace:shippulse_ship_error_budget_remaining:30m
+        expr: clamp_min(1 - namespace:shippulse_ship_error_ratio:rate30m / 0.01, -1)
+
+      # --- latency of the SLI --------------------------------------------------------------------------
+      - record: namespace:shippulse_ship_latency_seconds:p50_1m
+        expr: histogram_quantile(0.50, sum by (namespace, le) (rate(shippulse_http_request_duration_seconds_bucket{job="shippulse", route="/api/ship"}[1m])))
+      - record: namespace:shippulse_ship_latency_seconds:p95_1m
+        expr: histogram_quantile(0.95, sum by (namespace, le) (rate(shippulse_http_request_duration_seconds_bucket{job="shippulse", route="/api/ship"}[1m])))
+      - record: namespace:shippulse_ship_latency_seconds:p99_1m
+        expr: histogram_quantile(0.99, sum by (namespace, le) (rate(shippulse_http_request_duration_seconds_bucket{job="shippulse", route="/api/ship"}[1m])))
+      - record: namespace:shippulse_ship_latency_seconds:mean_1m
+        expr: |
+          sum by (namespace) (rate(shippulse_http_request_duration_seconds_sum{job="shippulse", route="/api/ship"}[1m]))
+          / sum by (namespace) (rate(shippulse_http_request_duration_seconds_count{job="shippulse", route="/api/ship"}[1m]))
+
+      # --- black-box: what the synthetic users (loadgen) experience ---------------------------------
+      - record: namespace:shippulse_synthetic_requests:rate1m
+        expr: sum by (namespace) (rate(shippulse_synthetic_requests_total{job="loadgen"}[1m]))
+      - record: namespace:shippulse_synthetic_failure_ratio:rate1m
+        expr: |
+          (
+            sum by (namespace) (rate(shippulse_synthetic_requests_total{job="loadgen", result!="ok"}[1m]))
+            or 0 * namespace:shippulse_synthetic_requests:rate1m
+          ) / namespace:shippulse_synthetic_requests:rate1m
+
+      # --- traffic breakdown for the dashboard --------------------------------------------------------
+      - record: namespace_route_code:shippulse_http_requests:rate1m
+        expr: sum by (namespace, route, code) (rate(shippulse_http_requests_total{job="shippulse"}[1m]))
+
+  - name: shippulse.alerts
+    rules:
+      - alert: ShipPulseDown
+        # White-box metrics disappear with the service, so ratio alerts go silent in a total outage.
+        # absent() turns "no healthy target at all" into a signal.
+        expr: absent(up{job="shippulse", namespace="shippulse"} == 1)
+        for: 30s
+        labels:
+          severity: critical
+          service: shippulse
+          namespace: shippulse
+        annotations:
+          summary: No ShipPulse Pod is up — shipping is unavailable
+          description: Prometheus has not scraped a single healthy ShipPulse target for 30 s.
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsedown
+
+      - alert: ShipPulseErrorBudgetFastBurn
+        expr: |
+          namespace:shippulse_ship_error_ratio:rate5m > (14.4 * 0.01)
+          and
+          namespace:shippulse_ship_error_ratio:rate1m > (14.4 * 0.01)
+        for: 1m
+        labels:
+          severity: critical
+          service: shippulse
+        annotations:
+          summary: ShipPulse is burning its error budget more than 14.4x too fast
+          description: '{{ $value | humanizePercentage }} of shipments failed over the last 5 minutes (SLO allows 1 %).'
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulseerrorbudgetfastburn
+
+      - alert: ShipPulseErrorBudgetSlowBurn
+        expr: |
+          namespace:shippulse_ship_error_ratio:rate30m > (6 * 0.01)
+          and
+          namespace:shippulse_ship_error_ratio:rate5m > (6 * 0.01)
+        for: 2m
+        labels:
+          severity: warning
+          service: shippulse
+        annotations:
+          summary: ShipPulse is steadily burning its error budget (more than 6x)
+          description: '{{ $value | humanizePercentage }} of shipments failed over the last 30 minutes (SLO allows 1 %).'
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulseerrorbudgetslowburn
+
+      - alert: ShipPulseHighLatencyP95
+        # Percentile, not average: 10 % of requests taking 1.5 s barely moves the mean.
+        expr: |
+          namespace:shippulse_ship_latency_seconds:p95_1m > 0.5
+          and on (namespace)
+          namespace:shippulse_ship_requests:rate1m > 0.1
+        for: 1m
+        labels:
+          severity: warning
+          service: shippulse
+        annotations:
+          summary: ShipPulse p95 latency is above 500 ms
+          description: 'p95 latency of POST /api/ship is {{ $value | humanizeDuration }}.'
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsehighlatencyp95
+
+      - alert: ShipPulseSyntheticProbeFailing
+        # Black-box: the synthetic users cannot ship, whatever the service says about itself.
+        expr: namespace:shippulse_synthetic_failure_ratio:rate1m > 0.5
+        for: 1m
+        labels:
+          severity: critical
+          service: shippulse
+        annotations:
+          summary: Synthetic users cannot ship (more than half of their requests fail)
+          description: '{{ $value | humanizePercentage }} of synthetic requests failed or got no answer in the last minute.'
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsesyntheticprobefailing
+
+      - alert: ShipPulsePodRestarting
+        expr: increase(kube_pod_container_status_restarts_total{namespace="shippulse", container="app"}[5m]) > 1
+        labels:
+          severity: warning
+          service: shippulse
+        annotations:
+          summary: 'ShipPulse Pod {{ $labels.pod }} restarted repeatedly'
+          description: '{{ $labels.pod }} restarted {{ $value | printf "%.0f" }} times in 5 minutes (crash loop?).'
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsepodrestarting
+
+      - alert: ShipPulseReplicasUnavailable
+        expr: |
+          kube_deployment_status_replicas_available{namespace="shippulse", deployment="shippulse"}
+          < on (namespace, deployment)
+          kube_deployment_spec_replicas{namespace="shippulse", deployment="shippulse"}
+        for: 2m
+        labels:
+          severity: warning
+          service: shippulse
+        annotations:
+          summary: ShipPulse is running with fewer replicas than desired
+          description: 'Only {{ $value }} ShipPulse replicas are available.'
+          runbook_url: https://github.com/Achindra2003/devops-lab8-observability-shippulse/blob/main/docs/RUNBOOK.md#shippulsereplicasunavailable

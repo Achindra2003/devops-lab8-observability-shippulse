@@ -1,0 +1,28 @@
+# Naive alerts, kept in SHADOW MODE for the naive-vs-production comparison (scripts/compare-naive.js).
+# They are what a first attempt usually looks like: a raw threshold on a short window, no `for:`,
+# and an average instead of a percentile. Label team=naive routes them to the "naive-inbox"
+# receiver, so they are measured but never page anyone.
+groups:
+  - name: shippulse.naive
+    rules:
+      - alert: NaiveHighErrorRate
+        expr: |
+          sum(rate(shippulse_http_requests_total{job="shippulse", route="/api/ship", code=~"5.."}[1m]))
+          / sum(rate(shippulse_http_requests_total{job="shippulse", route="/api/ship"}[1m])) > 0.05
+        labels:
+          severity: warning
+          service: shippulse
+          team: naive
+        annotations:
+          summary: More than 5 % of shipments failed in the last minute (naive threshold, no for:)
+
+      - alert: NaiveHighAverageLatency
+        expr: |
+          sum(rate(shippulse_http_request_duration_seconds_sum{job="shippulse", route="/api/ship"}[1m]))
+          / sum(rate(shippulse_http_request_duration_seconds_count{job="shippulse", route="/api/ship"}[1m])) > 0.5
+        labels:
+          severity: warning
+          service: shippulse
+          team: naive
+        annotations:
+          summary: Average shipment latency is above 500 ms (naive average)

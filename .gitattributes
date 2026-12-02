@@ -1,0 +1,5 @@
+# Shell scripts and the Jenkinsfile run on Linux (Jenkins container, GitHub runner): keep LF.
+*.sh text eol=lf
+Jenkinsfile text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf

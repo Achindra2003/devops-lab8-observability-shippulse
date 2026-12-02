@@ -1,0 +1,11 @@
+[
+  { "name": "outage pages on-call",            "labels": { "alertname": "ShipPulseDown", "severity": "critical", "service": "shippulse", "namespace": "shippulse" }, "receivers": ["oncall-pager"] },
+  { "name": "fast burn pages on-call",         "labels": { "alertname": "ShipPulseErrorBudgetFastBurn", "severity": "critical", "service": "shippulse", "namespace": "shippulse" }, "receivers": ["oncall-pager"] },
+  { "name": "slow burn goes to team chat",     "labels": { "alertname": "ShipPulseErrorBudgetSlowBurn", "severity": "warning", "service": "shippulse", "namespace": "shippulse" }, "receivers": ["team-chat"] },
+  { "name": "latency goes to team chat",       "labels": { "alertname": "ShipPulseHighLatencyP95", "severity": "warning", "service": "shippulse", "namespace": "shippulse" }, "receivers": ["team-chat"] },
+  { "name": "unknown severity still reaches the team", "labels": { "alertname": "ShipPulseSomethingNew", "service": "shippulse" }, "receivers": ["team-chat"] },
+  { "name": "shadow alerts never page",        "labels": { "alertname": "NaiveHighErrorRate", "severity": "critical", "service": "shippulse", "team": "naive" }, "receivers": ["naive-inbox"] },
+  { "name": "watchdog feeds the dead man's switch", "labels": { "alertname": "Watchdog", "severity": "none" }, "receivers": ["deadmans-switch"] },
+  { "name": "info inhibitor is dropped",       "labels": { "alertname": "InfoInhibitor", "severity": "none" }, "receivers": ["blackhole"] },
+  { "name": "platform alerts go to the platform inbox", "labels": { "alertname": "KubePodCrashLooping", "severity": "warning", "namespace": "kube-system" }, "receivers": ["platform-inbox"] }
+]

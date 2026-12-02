@@ -1,0 +1,19 @@
+# ShipPulse and everything the app team owns about its own monitoring.
+# scripts/up.js renders this, swaps shippulse:dev for the immutable image tag it just built, and applies it.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: shippulse
+resources:
+  - namespace.yaml
+  - shippulse.yaml
+  - loadgen.yaml
+  - alert-sink.yaml
+configMapGenerator:
+  # Grafana's sidecar loads every ConfigMap labelled grafana_dashboard=1 (searchNamespace: ALL).
+  - name: shippulse-dashboards
+    files:
+      - dashboards/shippulse-slo.json
+    options:
+      disableNameSuffixHash: true
+      labels:
+        grafana_dashboard: "1"

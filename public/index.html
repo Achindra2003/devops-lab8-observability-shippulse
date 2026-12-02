@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ShipPulse — CI/CD with Jenkins &amp; GitHub Actions</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>ShipPulse</h1>
+    <p class="sub">DevOps Lab 7 — CI/CD pipelines with Jenkins and GitHub Actions</p>
+    <p class="who" id="student">—</p>
+  </header>
+
+  <section class="env" id="envBanner">
+    <span class="label">Environment</span>
+    <strong id="environment">—</strong>
+    <span id="platform" class="pill">—</span>
+    <span id="ready" class="pill">—</span>
+  </section>
+
+  <section class="grid">
+    <div class="card"><span>Commit</span><strong id="commit">—</strong></div>
+    <div class="card"><span>Version</span><strong id="version">—</strong></div>
+    <div class="card"><span>Built by</span><strong id="builtBy">—</strong></div>
+    <div class="card"><span>Build #</span><strong id="buildNumber">—</strong></div>
+    <div class="card"><span>Built at</span><strong id="builtAt">—</strong></div>
+    <div class="card"><span>Instance</span><strong id="instance">—</strong></div>
+    <div class="card"><span>Node</span><strong id="node">—</strong></div>
+    <div class="card"><span>Uptime</span><strong id="uptime">—</strong></div>
+  </section>
+
+  <footer>Every value above comes from the running container: the build stamp is baked into the image by the pipeline, the environment is injected by the deploy target.</footer>
+  <script src="app.js"></script>
+</body>
+</html>

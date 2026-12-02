@@ -1,0 +1,58 @@
+# Webhook receiver that Alertmanager delivers to: records every notification so delivery can be proven.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: alert-sink
+  labels: { app: alert-sink }
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: alert-sink }
+  template:
+    metadata:
+      labels: { app: alert-sink }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: alert-sink
+          image: shippulse:dev
+          command: ["node", "alert-sink.js"]
+          ports:
+            - { name: http, containerPort: 9095 }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          resources:
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { cpu: 200m, memory: 96Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: alert-sink
+  labels: { app: alert-sink }
+spec:
+  type: NodePort
+  selector: { app: alert-sink }
+  ports:
+    - { name: http, port: 9095, targetPort: http, nodePort: 30095 }
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: alert-sink
+  labels: { app: alert-sink }
+spec:
+  selector:
+    matchLabels: { app: alert-sink }
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

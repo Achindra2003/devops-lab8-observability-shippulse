@@ -1,0 +1,27 @@
+{
+  "name": "devops-lab8-observability-shippulse",
+  "version": "2.0.0",
+  "description": "ShipPulse observability — Prometheus metrics, SLO recording rules, burn-rate alerts routed by Alertmanager, and Grafana dashboards as code on Kubernetes",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"tests/*.test.js\"",
+    "lint": "node scripts/lint.js",
+    "check:monitoring": "node scripts/check-monitoring.js",
+    "k8s:validate": "node scripts/check-monitoring.js manifests",
+    "up": "node scripts/up.js",
+    "deploy": "node scripts/up.js --app-only",
+    "down": "kind delete cluster --name shippulse-obs",
+    "status": "kubectl get pods -n monitoring && kubectl get pods -n shippulse -o wide",
+    "chaos": "node scripts/chaos.js",
+    "validate": "node scripts/validate-observability.js",
+    "compare:naive": "node scripts/compare-naive.js",
+    "evidence": "python scripts/capture-evidence.py",
+    "report:pdf": "python scripts/build-pdf.py"
+  },
+  "engines": { "node": ">=22" },
+  "keywords": ["devops", "observability", "prometheus", "alertmanager", "grafana", "slo", "kubernetes", "kind"],
+  "author": "Achindra Sharma <2547105>",
+  "license": "MIT"
+}
