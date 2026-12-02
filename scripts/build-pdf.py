@@ -1,5 +1,5 @@
 """
-Builds docs/2547105_Lab7.pdf from docs/LAB_7_REPORT.md (same look as the Lab 5 and Lab 6 PDFs).
+Builds docs/2547105_Lab8.pdf from docs/LAB_8_REPORT.md (same look as the Lab 5-7 PDFs).
 Screenshot-instruction blocks are notes for taking captures, so they are left out of the PDF.
 Needs pandoc and Microsoft Edge. Usage: python scripts/build-pdf.py
 """
@@ -45,17 +45,16 @@ a { color: #111; }
 
 TITLE = """<div class="title-block">
 <h2 style="font-size:20pt;margin:0 0 6pt 0;">Lab Report</h2>
-<div class="subtitle">CI/CD Pipelines with Jenkins and GitHub Actions<br>ShipPulse — Automated Build, Test, Smoke Test, Push, Staged Deployment, Approval &amp; Rollback</div>
+<div class="subtitle">Prometheus Monitoring, Alertmanager Alerts and Grafana Dashboards<br>ShipPulse — SLO Burn-Rate Alerting, Routing &amp; Inhibition, Dashboards as Code, Validated Against Real Incidents</div>
 <div class="meta-line">Achindra Sharma — 2547105 (Individual Submission)</div>
-<div class="meta-line">4MCA A — MCA Trimester 5: DevOps Lab (Lab 7)</div>
-<div class="meta-line" style="margin-top:8pt;">Repository: https://github.com/Achindra2003/devops-lab7-cicd-shippulse</div>
-<div class="meta-line">Jenkins: http://localhost:8080 · kind staging / production: http://localhost:8081 / :8082</div>
-<div class="meta-line">Render staging / production: https://shippulse-staging.onrender.com / https://shippulse-production.onrender.com</div>
+<div class="meta-line">4MCA A — MCA Trimester 5: DevOps Lab (Lab 8)</div>
+<div class="meta-line" style="margin-top:8pt;">Repository: https://github.com/Achindra2003/devops-lab8-observability-shippulse</div>
+<div class="meta-line">Grafana http://localhost:3000 · Prometheus :9090 · Alertmanager :9094 · alert-sink :9096 · app :8090</div>
 </div><hr>"""
 
 
 def main():
-    md = open(os.path.join(DOCS, "LAB_7_REPORT.md"), encoding="utf-8").read()
+    md = open(os.path.join(DOCS, "LAB_8_REPORT.md"), encoding="utf-8").read()
     md = md[md.index("> **Evidence policy"):]                       # title block replaces the header lines
     md = re.sub(r"(?m)^> ### 📸.*\n(?:>.*\n)*", "", md)            # drop screenshot-instruction blocks
     md = re.sub(r"(?m)^---\n\n(?=---)", "", md)
@@ -67,10 +66,10 @@ def main():
     md = re.sub(r"!\[([^\]]*)\]\(([^)]+)\)  \n\*(Figure[^\n]*)\*", fig, md)
 
     body = subprocess.run(["pandoc", "-f", "gfm", "-t", "html"], input=md, capture_output=True, text=True, encoding="utf-8", check=True).stdout
-    html = f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Lab 7 Report — ShipPulse</title><style>{CSS}</style></head><body>{TITLE}{body}</body></html>'
-    out_html = os.path.join(DOCS, "LAB_7_REPORT.html")
+    html = f'<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Lab 8 Report — ShipPulse</title><style>{CSS}</style></head><body>{TITLE}{body}</body></html>'
+    out_html = os.path.join(DOCS, "LAB_8_REPORT.html")
     open(out_html, "w", encoding="utf-8").write(html)
-    pdf = os.path.join(DOCS, "2547105_Lab7.pdf")
+    pdf = os.path.join(DOCS, "2547105_Lab8.pdf")
     subprocess.run([EDGE, "--headless=new", "--disable-gpu", "--no-pdf-header-footer", f"--print-to-pdf={pdf}",
                     "file:///" + out_html.replace("\\", "/")], check=True, timeout=120)
     print("wrote", pdf)
