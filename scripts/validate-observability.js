@@ -6,6 +6,7 @@
 //   node scripts/validate-observability.js            full run (about 15 minutes, 4 real incidents)
 //   node scripts/validate-observability.js --quick    stack + instrumentation + one incident (used in CI)
 import fs from 'node:fs';
+import http from 'node:http';
 import {
   header, section, info, check, summary, sleep, sh, secs, pct, URL, getJson, waitFor,
   promQuery, scalar, promAlerts, alertState, amAlerts, amStatus, delivered, heartbeat, grafana,
@@ -23,8 +24,8 @@ const warm = await waitFor(async () => {
   const app = t.filter((x) => x.labels.job === 'shippulse');
   return app.length === 3 && app.every((x) => x.health === 'up')
     && (await promQuery('namespace:shippulse_synthetic_failure_ratio:rate1m'))?.length
-    && (await promQuery('namespace:shippulse_ship_error_ratio:rate5m'))?.length;
-}, { timeoutMs: 240_000 });
+    && (await scalar('namespace:shippulse_ship_error_ratio:rate5m')) === 0;   // a previous run's errors have left the window
+}, { timeoutMs: 420_000 });
 info(`warm-up: targets settled and recording rules populated after ${secs(warm.ms)}`);
 
 // ======================================================================================
@@ -89,7 +90,11 @@ section('2. The instrumentation is exact');
   resetChaos();
   const q = 'sum(shippulse_http_requests_total{job="shippulse", route="/version"})';
   const before = (await scalar(q)) ?? 0;
-  for (let i = 0; i < 40; i++) await fetch(`${URL.app}/version`);
+  // agent: false = a new TCP connection per request, so kube-proxy spreads them over the Pods
+  // (with keep-alive all 40 would ride one connection to one Pod).
+  for (let i = 0; i < 40; i++) {
+    await new Promise((ok, fail) => http.get(`${URL.app}/version`, { agent: false }, (r) => r.resume().on('end', ok)).on('error', fail));
+  }
   await waitScrapes();
   const after = (await scalar(q)) ?? 0;
   check('40 requests sent through the Service are counted exactly once across 3 Pods', after - before === 40, `counter delta ${after - before}`);
