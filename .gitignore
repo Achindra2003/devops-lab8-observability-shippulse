@@ -8,3 +8,4 @@ __pycache__/
 # Claude Code session transcripts kept locally, not part of the lab
 2026-*.txt
 baton*.txt
+HANDOFF.md
