@@ -96,6 +96,8 @@ Every initiative below answers one of these questions with an automated check ag
 
 **Proven:** In incident A, **4 alerts were firing** and **1 notification** reached a person; Alertmanager reported `inhibitedBy` for the slow burn and the probe. Incident C checks that two crashing Pods produce one grouped notification.
 
+**A subtlety found by measuring:** inhibition lasts only while the source alert fires. In one run, `ShipPulseDown` resolved and, 15 s later, the black-box probe (whose 1-minute window still contained the outage) paged on-call for an outage that was already over. Fix: `keep_firing_for: 1m` on `ShipPulseDown`, so the cause outlives its symptoms. promtool test 10 pins it.
+
 ## 7. Initiative 6 — White-box and black-box together
 **Problem:** When the service is completely down, its own metrics vanish, and so does every ratio computed from them.
 
