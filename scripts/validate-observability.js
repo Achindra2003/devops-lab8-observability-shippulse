@@ -199,9 +199,14 @@ if (!quick) {
     }, { timeoutMs: 180_000 });
     check('ShipPulsePodRestarting fires once per crashing Pod', fired.value?.length === 2,
       `firing for ${(fired.value || []).map((a) => a.labels.pod).join(', ')}`);
-    const chat = await waitDelivered({ receiver: 'team-chat', alertname: 'ShipPulsePodRestarting', status: 'firing', since });
-    check('…grouped by alertname: one notification carries both Pods', chat.value?.alerts.length === 2,
-      chat.value ? `${chat.value.alerts.length} alerts in the first notification (group_by: [alertname, namespace], group_wait 10s)` : 'not delivered');
+    // The Pods may cross the threshold in different evaluations: the first notification then carries one
+    // alert and the group's next update (group_interval 30 s) carries both. Either way: ONE group, not one per Pod.
+    const both = await waitFor(async () => (await delivered({ receiver: 'team-chat', alertname: 'ShipPulsePodRestarting', status: 'firing', since }))
+      .find((n) => n.alerts.length >= 2), { timeoutMs: 120_000, intervalMs: 3000 });
+    const notes = await delivered({ receiver: 'team-chat', alertname: 'ShipPulsePodRestarting', since });
+    const groups = new Set(notes.map((n) => n.groupKey));
+    check('…grouped by alertname: both Pods travel in one alert group', both.value && groups.size === 1,
+      `${notes.length} notification(s), ${groups.size} group, latest carries ${both.value?.alerts.length ?? 0} Pods (group_by: [alertname, namespace])`);
   }
 
   // ====================================================================================
