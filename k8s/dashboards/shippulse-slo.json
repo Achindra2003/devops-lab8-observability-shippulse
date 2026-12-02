@@ -28,13 +28,13 @@
     {
       "title": "Alertmanager",
       "type": "link",
-      "url": "http://localhost:9093",
+      "url": "http://localhost:9094",
       "targetBlank": true
     },
     {
       "title": "alert-sink inbox",
       "type": "link",
-      "url": "http://localhost:9095",
+      "url": "http://localhost:9096",
       "targetBlank": true
     },
     {

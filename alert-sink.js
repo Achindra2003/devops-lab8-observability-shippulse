@@ -16,7 +16,7 @@ import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 import { Registry, CONTENT_TYPE } from './metrics.js';
 
-const PORT = parseInt(process.env.PORT || '9095', 10);
+const PORT = parseInt(process.env.SINK_PORT || '9095', 10);   // not PORT: the image sets PORT=3000 for the app
 const HEARTBEAT_RECEIVER = 'deadmans-switch';
 const HEARTBEAT_STALE_SECONDS = Number(process.env.HEARTBEAT_STALE_SECONDS || 120);
 const MAX_BODY = 1_000_000;

@@ -1,4 +1,4 @@
-// ShipPulse dashboard: shows which build is serving this request.
+// ShipPulse page: which build and Pod served this request, and what chaos is injected into it.
 const $ = (id) => document.getElementById(id);
 const set = (id, v) => { $(id).textContent = v ?? '—'; };
 
@@ -20,6 +20,9 @@ async function refresh() {
     set('instance', r.instance);
     set('node', r.node);
     set('uptime', `${r.uptimeSeconds}s`);
+    const c = info.chaos;
+    set('chaosErrors', c ? `${Math.round(c.errorRate * 100)} %` : 'disabled');
+    set('chaosLatency', c ? (c.latencyMs ? `+${c.latencyMs} ms on ${Math.round(c.latencyRate * 100)} %` : 'none') : 'disabled');
   } catch {
     set('ready', 'unreachable');
     $('ready').className = 'pill bad';

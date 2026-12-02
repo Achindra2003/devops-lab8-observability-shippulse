@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ShipPulse — CI/CD with Jenkins &amp; GitHub Actions</title>
+  <title>ShipPulse — Observability with Prometheus, Alertmanager &amp; Grafana</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header>
     <h1>ShipPulse</h1>
-    <p class="sub">DevOps Lab 7 — CI/CD pipelines with Jenkins and GitHub Actions</p>
+    <p class="sub">DevOps Lab 8 — Prometheus monitoring, Alertmanager alerts and Grafana dashboards</p>
     <p class="who" id="student">—</p>
   </header>
 
@@ -29,9 +29,19 @@
     <div class="card"><span>Instance</span><strong id="instance">—</strong></div>
     <div class="card"><span>Node</span><strong id="node">—</strong></div>
     <div class="card"><span>Uptime</span><strong id="uptime">—</strong></div>
+    <div class="card"><span>Chaos: errors</span><strong id="chaosErrors">—</strong></div>
+    <div class="card"><span>Chaos: latency</span><strong id="chaosLatency">—</strong></div>
   </section>
 
-  <footer>Every value above comes from the running container: the build stamp is baked into the image by the pipeline, the environment is injected by the deploy target.</footer>
+  <nav class="links">
+    <a href="http://localhost:3000/d/shippulse-slo">Grafana dashboard</a>
+    <a href="http://localhost:9090/alerts">Prometheus alerts</a>
+    <a href="http://localhost:9094">Alertmanager</a>
+    <a href="http://localhost:9096">alert-sink inbox</a>
+    <a href="/metrics">/metrics</a>
+  </nav>
+
+  <footer>Values come from the Pod that answered this request (the Service balances across 3 Pods). Chaos is per Pod and set by the validation suites or <code>npm run chaos</code>.</footer>
   <script src="app.js"></script>
 </body>
 </html>

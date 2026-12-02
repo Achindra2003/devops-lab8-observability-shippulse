@@ -43,13 +43,13 @@ prometheus:
 alertmanager:
   service:
     type: NodePort
-    nodePort: 30093                      # http://localhost:9093
+    nodePort: 30093                      # http://localhost:9094
   alertmanagerSpec:
     # The routing tree lives in monitoring/alertmanager/alertmanager.yml (tested with amtool),
     # applied as the Secret below by scripts/up.js — not inlined into these values.
     useExistingSecret: true
     configSecret: alertmanager-shippulse
-    externalUrl: http://localhost:9093
+    externalUrl: http://localhost:9094
     resources:
       requests: { cpu: 20m, memory: 48Mi }
 

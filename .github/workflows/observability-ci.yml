@@ -1,0 +1,101 @@
+# ShipPulse observability CI (DevOps Lab 8, Achindra Sharma 2547105)
+#
+#   test | lint | rules | alertmanager | dashboard-manifests | dockerfile-lint   (parallel static gates)
+#     -> e2e: a real kind cluster with kube-prometheus-stack, the app, the rules and the dashboard;
+#             then `validate --quick` injects a real failure and waits for the page to be delivered.
+#
+# The gates are the same npm scripts a developer runs locally (npm run check:monitoring),
+# with promtool / amtool / kubeconform from the same pinned images the cluster runs.
+name: Observability CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm test
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm run lint
+
+  rules:
+    name: rules (promtool check + unit tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: node scripts/check-monitoring.js rules
+
+  alertmanager:
+    name: alertmanager (amtool check + route tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: node scripts/check-monitoring.js alertmanager
+
+  dashboard-manifests:
+    name: dashboard lint + kubeconform
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: node scripts/check-monitoring.js dashboards manifests
+
+  dockerfile-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: hadolint/hadolint-action@v3.1.0
+        with: { dockerfile: Dockerfile }
+
+  e2e:
+    name: e2e (kind + kube-prometheus-stack + real incident)
+    needs: [test, lint, rules, alertmanager, dashboard-manifests, dockerfile-lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - name: Create kind cluster (same config as local)
+        uses: helm/kind-action@v1
+        with:
+          version: v0.27.0
+          cluster_name: shippulse-obs
+          config: k8s/kind-cluster.yaml
+      - name: Install monitoring stack, build and deploy ShipPulse
+        run: node scripts/up.js
+      - name: Validate (stack, instrumentation, fast-burn incident -> page delivered -> resolved)
+        run: node scripts/validate-observability.js --quick | tee validate-quick.txt
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl -n monitoring logs -l app.kubernetes.io/name=alertmanager --tail=50 || true
+          kubectl -n shippulse logs deploy/alert-sink --tail=50 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: validate-quick
+          path: validate-quick.txt

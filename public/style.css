@@ -23,3 +23,7 @@ header h1 { margin: 0; font-size: 28px; }
 .card span { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .card strong { display: block; margin-top: 4px; font: 600 16px/1.3 ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
 footer { margin-top: 24px; font-size: 13px; }
+.links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.links a { color: var(--other); text-decoration: none; padding: 6px 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--panel); }
+.links a:hover { border-color: var(--other); }
+code { font: 12px ui-monospace, Consolas, monospace; }

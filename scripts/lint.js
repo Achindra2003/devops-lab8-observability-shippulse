@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const roots = ['server.js', 'public', 'scripts', 'tests'];
+const roots = ['server.js', 'metrics.js', 'loadgen.js', 'alert-sink.js', 'public', 'scripts', 'tests'];
 const files = [];
 const walk = (p) => fs.statSync(p).isDirectory()
   ? fs.readdirSync(p).forEach((f) => walk(path.join(p, f)))

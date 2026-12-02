@@ -3,7 +3,7 @@
  * and a BLACK-BOX view of the service. The app's own /metrics (white-box) vanish when the app is
  * down; these keep reporting what a user experiences — including "no answer at all".
  *
- * Runs in-cluster from the same image: `node loadgen.js` (TARGET, RPS, PORT from the environment).
+ * Runs in-cluster from the same image: `node loadgen.js` (TARGET, RPS, METRICS_PORT from the environment).
  * MCA Trimester 5 - DevOps Lab 8 — Achindra Sharma (2547105)
  */
 import http from 'node:http';
@@ -11,7 +11,7 @@ import { Registry, CONTENT_TYPE } from './metrics.js';
 
 const TARGET = process.env.TARGET || 'http://localhost:3000';
 const RPS = Math.max(1, Number(process.env.RPS || 10));
-const PORT = parseInt(process.env.PORT || '9000', 10);
+const PORT = parseInt(process.env.METRICS_PORT || '9000', 10);   // not PORT: the image sets PORT=3000 for the app
 
 const metrics = new Registry();
 const requests = metrics.counter('shippulse_synthetic_requests_total',

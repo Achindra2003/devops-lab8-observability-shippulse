@@ -8,8 +8,8 @@ nodes:
     extraPortMappings:
       - { containerPort: 30080, hostPort: 8090 }   # ShipPulse app     http://localhost:8090
       - { containerPort: 30090, hostPort: 9090 }   # Prometheus        http://localhost:9090
-      - { containerPort: 30093, hostPort: 9093 }   # Alertmanager      http://localhost:9093
+      - { containerPort: 30093, hostPort: 9094 }   # Alertmanager      http://localhost:9094 (9093 is often taken by Windows HTTP.sys)
       - { containerPort: 30300, hostPort: 3000 }   # Grafana           http://localhost:3000
-      - { containerPort: 30095, hostPort: 9095 }   # alert-sink inbox  http://localhost:9095
+      - { containerPort: 30095, hostPort: 9096 }   # alert-sink inbox  http://localhost:9096
   - role: worker
   - role: worker

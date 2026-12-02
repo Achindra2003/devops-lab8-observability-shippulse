@@ -70,6 +70,6 @@ ShipPulse is observed:
   app            http://localhost:8090
   Grafana        http://localhost:3000   (admin / password in .env; anonymous viewers read-only)
   Prometheus     http://localhost:9090
-  Alertmanager   http://localhost:9093
-  alert-sink     http://localhost:9095
+  Alertmanager   http://localhost:9094
+  alert-sink     http://localhost:9096
 Next: npm run validate`);
