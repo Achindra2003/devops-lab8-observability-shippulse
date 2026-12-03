@@ -146,6 +146,8 @@ tests:
         values: '0x20 15+15x20'
     alert_rule_test:
       - { eval_time: 5m, alertname: ShipPulseSyntheticProbeFailing, exp_alerts: [] }
+      # for: 2m -- still pending at 7m, so FastBurn always fires (and inhibits it) first
+      - { eval_time: 7m, alertname: ShipPulseSyntheticProbeFailing, exp_alerts: [] }
       - eval_time: 8m
         alertname: ShipPulseSyntheticProbeFailing
         exp_alerts:

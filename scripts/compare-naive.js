@@ -40,11 +40,14 @@ section('Experiment 1 — four 20-second error blips (50 % of shipments fail), 7
   const naiveResolved = naive.filter((n) => n.alerts.some((a) => a.status === 'resolved')).length;
   const episodes = firingEdges(await promRange('ALERTS{alertname="NaiveHighErrorRate", alertstate="firing"}', since, end));
   const peakBurn = (await promRange('namespace:shippulse_ship_burn_rate:5m', since, end, 15))[0]?.values.reduce((m, [, v]) => Math.max(m, Number(v)), 0);
-  const prod = (await humanNotifications(since)).filter((n) => n.alerts.some((a) => a.alertname.startsWith('ShipPulseErrorBudget')));
+  const prod = (await humanNotifications(since)).filter((n) => n.alerts.some((a) => a.status === 'firing' && a.alertname.startsWith('ShipPulseErrorBudget')));
+  const pages = prod.filter((n) => n.receiver === 'oncall-pager');
   info(`naive:      fired ${episodes} times in Prometheus -> ${naiveFiring} "firing" + ${naiveResolved} "resolved" notifications`);
-  info(`burn rate:  peak 5m burn ${peakBurn?.toFixed(1)}x (page at 14.4x) -> ${prod.length} notifications`);
+  info(`burn rate:  peak 5m burn ${peakBurn?.toFixed(1)}x (page at 14.4x) -> ${pages.length} pages, ${prod.length - pages.length} team-chat tickets`);
   check('the naive threshold flaps: it fires on every blip', episodes >= 4 && naiveFiring >= 4, `${episodes} episodes, ${naiveFiring + naiveResolved} notifications in ${secs(end - since)}`);
-  check('the burn-rate alerts stay quiet: the blips never threatened the SLO', prod.length === 0, `peak burn ${peakBurn?.toFixed(1)}x < 14.4x`);
+  // ~11 % of shipments failed over these minutes, so a slow-burn ticket is correct; a page is not.
+  check('the burn-rate alerts never page for the blips (at most one slow-burn ticket)', pages.length === 0 && prod.length <= 1,
+    `peak burn ${peakBurn?.toFixed(1)}x < 14.4x, ${pages.length} pages, ${prod.length} ticket`);
 }
 
 // ======================================================================================
@@ -73,7 +76,7 @@ section('Experiment 3 — all shipments fail for several minutes: how many notif
   await sleep(45_000);
   const firing = [...new Set((await promAlerts()).filter((a) => a.state === 'firing' && a.labels.service === 'shippulse').map((a) => a.labels.alertname))];
   const naiveWouldSend = (await delivered({ receiver: 'naive-inbox', since })).length;
-  const toHumans = await humanNotifications(since);
+  const toHumans = (await humanNotifications(since)).filter((n) => n.alerts.some((a) => a.status === 'firing'));   // a resolved from experiment 2 is not a page
   const names = [...new Set(toHumans.flatMap((n) => n.alerts.map((a) => a.alertname)))];
   info(`firing in Prometheus (${firing.length}): ${firing.join(', ')}`);
   info(`delivered to a human (${toHumans.length}): ${names.join(', ')} -> receiver ${[...new Set(toHumans.map((n) => n.receiver))].join(', ')}`);

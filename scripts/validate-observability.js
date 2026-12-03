@@ -24,7 +24,10 @@ const warm = await waitFor(async () => {
   const app = t.filter((x) => x.labels.job === 'shippulse');
   return app.length === 3 && app.every((x) => x.health === 'up')
     && (await promQuery('namespace:shippulse_synthetic_failure_ratio:rate1m'))?.length
-    && (await scalar('namespace:shippulse_ship_error_ratio:rate5m')) === 0;   // a previous run's errors have left the window
+    && (await scalar('namespace:shippulse_ship_error_ratio:rate5m')) === 0    // a previous run's errors have left the window
+    // after a fresh rollout: 1m rate windows hold only the new Pods, and the restarted alert-sink has seen a Watchdog
+    && (await scalar('min(time() - kube_pod_start_time{namespace="shippulse"})')) > 90
+    && (await heartbeat())?.ageSeconds != null;
 }, { timeoutMs: 420_000 });
 info(`warm-up: targets settled and recording rules populated after ${secs(warm.ms)}`);
 
