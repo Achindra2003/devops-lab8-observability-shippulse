@@ -1,0 +1,29 @@
+PS Lab 8> kubectl -n shippulse get deploy,pods,servicemonitor,prometheusrule -o wide
+PS Lab 8> curl.exe -s http://localhost:8090/metrics
+# TYPE shippulse_http_requests_total counter
+shippulse_http_requests_total{route="/metrics",method="GET",code="200"} 12
+shippulse_http_requests_total{route="/readyz",method="GET",code="200"} 36
+shippulse_http_requests_total{route="/api/ship",method="POST",code="201"} 15
+shippulse_http_requests_total{route="/api/info",method="GET",code="200"} 4
+shippulse_http_requests_total{route="/healthz",method="GET",code="200"} 17
+# TYPE shippulse_http_request_duration_seconds histogram
+# TYPE shippulse_http_requests_in_flight gauge
+shippulse_http_requests_in_flight 1
+# TYPE shippulse_shipments_total counter
+shippulse_shipments_total{result="ok"} 15
+# TYPE shippulse_build_info gauge
+shippulse_build_info{version="2.0.0",commit="ba11a11b96ea09c9afba827260e5225b39ae0b06",built_by="local",build_number=""} 1
+# TYPE shippulse_chaos_error_ratio gauge
+shippulse_chaos_error_ratio 0
+# TYPE shippulse_chaos_latency_seconds gauge
+shippulse_chaos_latency_seconds 0
+# TYPE shippulse_chaos_latency_ratio gauge
+shippulse_chaos_latency_ratio 0
+# TYPE nodejs_eventloop_lag_p99_seconds gauge
+nodejs_eventloop_lag_p99_seconds 0.010346495
+# TYPE process_cpu_seconds_total counter
+process_cpu_seconds_total 2.316767
+# TYPE process_resident_memory_bytes gauge
+process_resident_memory_bytes 69332992
+# TYPE process_start_time_seconds gauge
+process_start_time_seconds 1796311457

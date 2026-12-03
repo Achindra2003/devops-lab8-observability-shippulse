@@ -1,0 +1,31 @@
+PS Lab 8> kubectl get nodes -o wide
+NAME                          STATUS   ROLES           AGE   VERSION   INTERNAL-IP   EXTERNAL-IP   OS-IMAGE                         KERNEL-VERSION                     CONTAINER-RUNTIME
+shippulse-obs-control-plane   Ready    control-plane   22h   v1.32.2   172.20.0.7    <none>        Debian GNU/Linux 12 (bookworm)   6.6.87.2-microsoft-standard-WSL2   containerd://2.0.2
+shippulse-obs-worker          Ready    <none>          22h   v1.32.2   172.20.0.5    <none>        Debian GNU/Linux 12 (bookworm)   6.6.87.2-microsoft-standard-WSL2   containerd://2.0.2
+shippulse-obs-worker2         Ready    <none>          22h   v1.32.2   172.20.0.3    <none>        Debian GNU/Linux 12 (bookworm)   6.6.87.2-microsoft-standard-WSL2   containerd://2.0.2
+
+PS Lab 8> helm list -n monitoring
+NAME	NAMESPACE 	REVISION	UPDATED                              	STATUS  	CHART                       	APP VERSION
+kps 	monitoring	2       	2026-12-03 18:47:32.1405496 +0530 IST	deployed	kube-prometheus-stack-94.4.0	v0.95.2    
+
+PS Lab 8> kubectl -n monitoring get pods,svc
+NAME                                                        READY   STATUS    RESTARTS       AGE
+pod/alertmanager-kps-kube-prometheus-stack-alertmanager-0   2/2     Running   0              72m
+pod/kps-grafana-8b7fb5c5f-8kgxj                             3/3     Running   3 (130m ago)   22h
+pod/kps-kube-prometheus-stack-operator-8689ff556f-xhk7t     1/1     Running   2 (130m ago)   22h
+pod/kps-kube-state-metrics-6ff76f868f-wn9vh                 1/1     Running   2 (130m ago)   22h
+pod/kps-prometheus-node-exporter-bk84h                      1/1     Running   1 (130m ago)   22h
+pod/kps-prometheus-node-exporter-rbg2z                      1/1     Running   1 (130m ago)   22h
+pod/kps-prometheus-node-exporter-wbp2s                      1/1     Running   1 (130m ago)   22h
+pod/prometheus-kps-kube-prometheus-stack-prometheus-0       2/2     Running   2 (130m ago)   22h
+
+NAME                                             TYPE        CLUSTER-IP      EXTERNAL-IP   PORT(S)                         AGE
+service/alertmanager-operated                    ClusterIP   None            <none>        9093/TCP,9094/TCP,9094/UDP      22h
+service/kps-grafana                              NodePort    10.96.209.141   <none>        80:30300/TCP                    22h
+service/kps-kube-prometheus-stack-alertmanager   NodePort    10.96.128.86    <none>        9093:30093/TCP,8080:30717/TCP   22h
+service/kps-kube-prometheus-stack-operator       ClusterIP   10.96.93.150    <none>        443/TCP                         22h
+service/kps-kube-prometheus-stack-prometheus     NodePort    10.96.93.68     <none>        9090:30090/TCP,8080:30147/TCP   22h
+service/kps-kube-state-metrics                   ClusterIP   10.96.238.69    <none>        8080/TCP                        22h
+service/kps-prometheus-node-exporter             ClusterIP   10.96.16.146    <none>        9100/TCP                        22h
+service/prometheus-operated                      ClusterIP   None            <none>        9090/TCP                        22h
+

@@ -69,11 +69,11 @@ graph LR
 | :--- | :--- |
 | Every target scraped | 27 targets, all up; 3/3 ShipPulse Pods |
 | Instrumentation is exact | 40 requests sent → counter delta exactly 40 |
-| White-box agrees with black-box | 8.07 vs 7.93 shipments/s |
+| White-box agrees with black-box | 8.51 vs 8.58 shipments/s |
 | Every dashboard query has data | 34/34 PromQL queries answered |
-| 100 % failures → page | FastBurn fired after 110 s; `oncall-pager` notified at 111 s; team chat not notified |
+| 100 % failures → page | FastBurn fired after 125 s; `oncall-pager` notified at 123 s; team chat not notified |
 | One page for one problem | 4 alerts firing (fast burn, slow burn, synthetic probe, naive shadow) → **1** notification; the rest inhibited |
-| Resolve notification | arrived 85 s after the fix |
+| Resolve notification | arrived 75 s after the fix |
 | Rule unit tests | 10 promtool tests (healthy, fast burn, slow burn, blip, tail latency, outage, black-box, crash loop, replicas) |
 | Routing tests | 9/9 amtool cases (labels → receiver) |
 

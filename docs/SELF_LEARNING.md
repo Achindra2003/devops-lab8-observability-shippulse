@@ -57,7 +57,7 @@ Every initiative below answers one of these questions with an automated check ag
 
 **Proven:**
 - promtool tests: the fast burn pages, a slow 8 % burn opens a ticket, and a 30-second blip pages nobody.
-- Live, in incident A: the page fired after **110 s** and its resolve message arrived **85 s** after the fix.
+- Live, in incident A: the page fired after **125 s** and its resolve message arrived **75 s** after the fix.
 
 ## 4. Initiative 3 — Rules and routing are tested code
 **Problem:** A typo in an alert expression or a routing matcher fails silently. Nobody finds out until the real incident.
@@ -108,7 +108,7 @@ Every initiative below answers one of these questions with an automated check ag
 - The synthetic users (`loadgen`) export what they experienced, including `unreachable`, and `ShipPulseSyntheticProbeFailing` alerts on it.
 
 **Proven:**
-- When healthy, white-box and black-box agree (8.07 vs 7.93 shipments/s).
+- When healthy, white-box and black-box agree (8.51 vs 8.58 shipments/s).
 - In incident D (scaled to 0), the error-ratio query returns *no data* and the SLO alert stays inactive. `ShipPulseDown` pages, and the probe alert fires but is inhibited.
 
 ## 8. Initiative 7 — A dead man's switch

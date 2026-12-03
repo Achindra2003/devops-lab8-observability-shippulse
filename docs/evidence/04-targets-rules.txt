@@ -1,0 +1,65 @@
+PS Lab 8> node scripts/inspect.js targets
+JOB                   POD / INSTANCE                                      HEALTH  LAST SCRAPE
+alert-sink            alert-sink-7c59b689fd-zvzzn                         up      1.7 ms
+apiserver             172.20.0.7:6443                                     up      195.4 ms
+coredns               coredns-668d6bf9bc-w8hv5                            up      4.2 ms
+coredns               coredns-668d6bf9bc-k5w2v                            up      4.6 ms
+kps-grafana           kps-grafana-8b7fb5c5f-8kgxj                         up      21.0 ms
+kps-kube-prometheus-stack-alertmanageralertmanager-kps-kube-prometheus-stack-alertmanager-0up      13.1 ms
+kps-kube-prometheus-stack-alertmanageralertmanager-kps-kube-prometheus-stack-alertmanager-0up      15.2 ms
+kps-kube-prometheus-stack-operatorkps-kube-prometheus-stack-operator-8689ff556f-xhk7t up      20.4 ms
+kps-kube-prometheus-stack-prometheusprometheus-kps-kube-prometheus-stack-prometheus-0   up      21.0 ms
+kps-kube-prometheus-stack-prometheusprometheus-kps-kube-prometheus-stack-prometheus-0   up      6.1 ms
+kube-state-metrics    kps-kube-state-metrics-6ff76f868f-wn9vh             up      8.7 ms
+kubelet               172.20.0.3:10250                                    up      35.1 ms
+kubelet               172.20.0.7:10250                                    up      58.8 ms
+kubelet               172.20.0.5:10250                                    up      28.5 ms
+kubelet               172.20.0.3:10250                                    up      83.7 ms
+kubelet               172.20.0.7:10250                                    up      34.3 ms
+kubelet               172.20.0.5:10250                                    up      23.6 ms
+kubelet               172.20.0.3:10250                                    up      3.0 ms
+kubelet               172.20.0.7:10250                                    up      3.9 ms
+kubelet               172.20.0.5:10250                                    up      3.1 ms
+loadgen               loadgen-85598454b7-5thl2                            up      1.5 ms
+node-exporter         kps-prometheus-node-exporter-bk84h                  up      23.5 ms
+node-exporter         kps-prometheus-node-exporter-rbg2z                  up      55.0 ms
+node-exporter         kps-prometheus-node-exporter-wbp2s                  up      28.9 ms
+shippulse             shippulse-f44c7f9b8-sm8mf                           up      2.2 ms
+shippulse             shippulse-f44c7f9b8-t42wf                           up      2.0 ms
+shippulse             shippulse-f44c7f9b8-mtfgh                           up      3.0 ms
+27 targets, 27 up
+
+PS Lab 8> node scripts/inspect.js rules
+
+shippulse.naive (every 15s, last evaluation 0.6 ms)
+  ALERT  NaiveHighErrorRate                                      ok   inactive (warning)
+  ALERT  NaiveHighAverageLatency                                 ok   inactive (warning)
+
+shippulse.alerts (every 15s, last evaluation 2.6 ms)
+  ALERT  ShipPulseDown                                           ok   inactive (critical)
+  ALERT  ShipPulseErrorBudgetFastBurn                            ok   inactive (critical)
+  ALERT  ShipPulseErrorBudgetSlowBurn                            ok   inactive (warning)
+  ALERT  ShipPulseHighLatencyP95                                 ok   inactive (warning)
+  ALERT  ShipPulseSyntheticProbeFailing                          ok   inactive (critical)
+  ALERT  ShipPulsePodRestarting                                  ok   inactive (warning)
+  ALERT  ShipPulseReplicasUnavailable                            ok   inactive (warning)
+
+shippulse.sli (every 15s, last evaluation 2.5 ms)
+  RECORD namespace:shippulse_ship_requests:rate1m                ok   
+  RECORD namespace:shippulse_ship_requests:rate5m                ok   
+  RECORD namespace:shippulse_ship_requests:rate30m               ok   
+  RECORD namespace:shippulse_ship_error_ratio:rate1m             ok   
+  RECORD namespace:shippulse_ship_error_ratio:rate5m             ok   
+  RECORD namespace:shippulse_ship_error_ratio:rate30m            ok   
+  RECORD namespace:shippulse_ship_burn_rate:1m                   ok   
+  RECORD namespace:shippulse_ship_burn_rate:5m                   ok   
+  RECORD namespace:shippulse_ship_burn_rate:30m                  ok   
+  RECORD namespace:shippulse_ship_error_budget_remaining:30m     ok   
+  RECORD namespace:shippulse_ship_latency_seconds:p50_1m         ok   
+  RECORD namespace:shippulse_ship_latency_seconds:p95_1m         ok   
+  RECORD namespace:shippulse_ship_latency_seconds:p99_1m         ok   
+  RECORD namespace:shippulse_ship_latency_seconds:mean_1m        ok   
+  RECORD namespace:shippulse_synthetic_requests:rate1m           ok   
+  RECORD namespace:shippulse_synthetic_failure_ratio:rate1m      ok   
+  RECORD namespace_route_code:shippulse_http_requests:rate1m     ok   
+

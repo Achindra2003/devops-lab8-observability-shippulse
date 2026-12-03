@@ -133,8 +133,8 @@ npm run chaos -- errors 1      # every shipment now fails
 ```
 1. Prometheus scrapes rising `code="500"` counters.
 2. The recording rules show the error ratio climbing to 100 %, and the burn rate shooting past 14.4.
-3. `ShipPulseErrorBudgetFastBurn` goes pending, then firing after 1 minute. It took ~110 s from the first failure.
-4. Alertmanager routes it (`critical`) to `oncall-pager`. alert-sink receives it at ~111 s.
+3. `ShipPulseErrorBudgetFastBurn` goes pending, then firing after 1 minute. It took ~125 s from the first failure.
+4. Alertmanager routes it (`critical`) to `oncall-pager`. alert-sink receives it at ~123 s.
 5. The slow-burn and probe alerts fire too, but are **inhibited**: one page for one problem.
 6. `npm run chaos -- reset`: the 1m window clears, and the **resolved** message arrives ~1–1.5 min later.
 

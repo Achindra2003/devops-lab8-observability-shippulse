@@ -50,9 +50,9 @@ npm run check:monitoring                   # promtool + amtool tests
 | :--- | :--- |
 | Stack | 27 targets up; 26 ShipPulse rules (24 + 2 shadow); 25 panels, 34/34 queries return data |
 | Exact counting | 40 requests → counter +40 across 3 Pods |
-| White vs black-box | 8.07 vs 7.93 shipments/s (healthy) |
-| Incident A: 100 % failures | FastBurn fired 110 s → page at 111 s; 4 alerts firing → **1** page; resolved 85 s after the fix |
-| Incident B: 20 % slow | p95 **2.09 s** vs mean **0.29 s**; team-chat at 119 s; naive average alert silent |
+| White vs black-box | 8.51 vs 8.58 shipments/s (healthy) |
+| Incident A: 100 % failures | FastBurn fired 125 s → page at 123 s; 4 alerts firing → **1** page; resolved 75 s after the fix |
+| Incident B: 20 % slow | p95 **2.14 s** vs mean **0.33 s**; team-chat at 113 s; naive average alert silent |
 | CI e2e (fresh runner) | 19/19: page at 103 s, resolved 60 s after the fix |
 | Tests | 22 unit tests, 10 promtool, 9 amtool route cases, kubeconform 13 objects |
 | SLO maths | budget 1 %; page at 14.4x (5m AND 1m); ticket at 6x (30m AND 5m) |
@@ -63,7 +63,7 @@ npm run check:monitoring                   # promtool + amtool tests
 | :--- | :--- |
 | Why pull, not push? | Prometheus owns the target list (from Kubernetes); `up == 0` itself becomes a signal |
 | Counter vs gauge vs histogram? | only up (use `rate`) / up and down / buckets → percentiles across Pods |
-| Why a histogram and not an average? | the mean hides the tail (0.29 s vs p95 2.09 s); buckets aggregate across Pods |
+| Why a histogram and not an average? | the mean hides the tail (0.33 s vs p95 2.14 s); buckets aggregate across Pods |
 | What is cardinality? | each label combination = one series; raw URLs → unbounded. Fixed route labels |
 | Recording rules, why? | precompute once, shared by alerts and dashboards; clear naming `level:metric:operation` |
 | Why burn rate? | alert on how fast the budget is spent, not on a raw threshold; two windows = significant AND current |

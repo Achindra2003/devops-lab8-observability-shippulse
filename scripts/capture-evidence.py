@@ -192,7 +192,7 @@ def main():
     browser("10", "grafana-dashboard", "http://localhost:3000/d/shippulse-slo/shippulse?orgId=1&kiosk&from=now-1h&to=now", 1600, 2000, 40000)
     browser("11", "prometheus-alerts", "http://localhost:9090/alerts", 1400, 1100)
     browser("12", "alertmanager-ui", "http://localhost:9094/#/alerts", 1400, 800)
-    browser("13", "alert-sink", "http://localhost:9096/", 1400, 1100)
+    browser("13", "alert-sink", "http://localhost:9096/", 1400, 1100, 3000)   # page meta-refreshes every 5 s: stay under it
     browser("14", "app", "http://localhost:8090/", 1100, 700)
 
     if not ONLY or "15" in ONLY:
@@ -209,7 +209,7 @@ def main():
             "node scripts/inspect.js alerts",
             "node scripts/inspect.js sink",
         ])
-        browser("18", "alert-sink-incident", "http://localhost:9096/", 1400, 900)
+        browser("18", "alert-sink-incident", "http://localhost:9096/", 1400, 900, 3000)
         run("node scripts/chaos.js reset")
     print("Done.")
 

@@ -1,0 +1,733 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Lab 8 Report — ShipPulse</title><style>
+@page { size: A4; margin: 20mm 18mm 20mm 18mm; }
+* { box-sizing: border-box; }
+body { font-family: "Times New Roman", Times, Georgia, serif; font-size: 12pt; line-height: 1.38; color: #111; margin: 0; }
+p { margin: 0 0 10pt 0; text-align: justify; }
+.title-block { text-align: center; margin-bottom: 18pt; }
+.title-block h1 { font-size: 20pt; margin: 0 0 6pt 0; }
+.title-block .subtitle { font-size: 13.5pt; font-weight: bold; margin: 0 0 12pt 0; }
+.title-block .meta-line { margin: 2pt 0; }
+h1 { display: none; }
+h2 { font-size: 13.5pt; margin: 18pt 0 8pt 0; break-after: avoid; }
+h3 { font-size: 12pt; margin: 12pt 0 6pt 0; break-after: avoid; }
+h4 { font-size: 12pt; font-style: italic; margin: 10pt 0 4pt 0; }
+ul, ol { margin: 6pt 0 12pt 0; padding-left: 22pt; }
+li { text-align: justify; margin-bottom: 4pt; }
+figure { margin: 12pt 0; text-align: center; break-inside: avoid; }
+figure img { max-width: 100%; max-height: 300px; border: 1px solid #bbb; }
+figure.dash img { max-height: 520px; }
+figure.ui img { max-height: 340px; }
+figcaption { font-style: italic; font-size: 10.5pt; margin-top: 6pt; }
+pre { background: #f6f6f4; border: 1px solid #ddd; font-family: Consolas, "Courier New", monospace; font-size: 8.6pt;
+  line-height: 1.33; padding: 8pt 10pt; white-space: pre-wrap; word-wrap: break-word; break-inside: avoid; }
+code { font-family: Consolas, "Courier New", monospace; font-size: 10pt; }
+pre code { font-size: inherit; }
+table { width: 100%; border-collapse: collapse; margin: 10pt 0 14pt 0; font-size: 10pt; break-inside: avoid; }
+th, td { border: 1px solid #999; padding: 4pt 6pt; text-align: left; vertical-align: top; }
+th { background: #eee; text-align: center; }
+hr { border: none; border-top: 1px solid #999; margin: 14pt 0; }
+blockquote { margin: 8pt 0; padding: 6pt 10pt; border-left: 3px solid #999; background: #f7f7f7; font-size: 11pt; }
+a { color: #111; }
+</style></head><body><div class="title-block">
+<h2 style="font-size:20pt;margin:0 0 6pt 0;">Lab Report</h2>
+<div class="subtitle">Prometheus Monitoring, Alertmanager Alerts and Grafana Dashboards<br>ShipPulse — SLO Burn-Rate Alerting, Routing &amp; Inhibition, Dashboards as Code, Validated Against Real Incidents</div>
+<div class="meta-line">Achindra Sharma — 2547105 (Individual Submission)</div>
+<div class="meta-line">4MCA A — MCA Trimester 5: DevOps Lab (Lab 8)</div>
+<div class="meta-line" style="margin-top:8pt;">Repository: https://github.com/Achindra2003/devops-lab8-observability-shippulse</div>
+<div class="meta-line">Grafana http://localhost:3000 · Prometheus :9090 · Alertmanager :9094 · alert-sink :9096 · app :8090</div>
+</div><hr><blockquote>
+<p><strong>Evidence policy.</strong> Every terminal figure in this
+report is real command output captured from the running system by
+<code>scripts/capture-evidence.py</code>; the raw text behind each one
+is in <code>docs/evidence/NN-*.txt</code>. Browser figures are headless
+screenshots of the real Grafana, Prometheus, Alertmanager and alert-sink
+pages taken during the same session. No output was typed or edited by
+hand.</p>
+</blockquote>
+<hr />
+<h2 id="1-project-background--system-context">1. Project Background
+&amp; System Context</h2>
+<h3 id="the-challenge-with-naive-monitoring">The Challenge with Naive
+Monitoring</h3>
+<p>The usual first exercise for this topic is:</p>
+<ul>
+<li>Prometheus and Grafana in <code>docker compose</code>;</li>
+<li>a metrics library with its defaults;</li>
+<li>one alert such as <code>error rate &gt; 5 %</code> that sends an
+email;</li>
+<li>a community dashboard.</li>
+</ul>
+<p>Each piece "works", but the questions that matter once someone
+depends on the alerts stay unanswered:</p>
+<ol type="1">
+<li><strong>Are the numbers right?</strong> A library hides what is
+exported. An unbounded label (raw URLs, user ids) silently multiplies
+time series.</li>
+<li><strong>Is this worth waking someone?</strong> A raw threshold fires
+on every blip. A long <code>for:</code> fires too late.</li>
+<li><strong>Did anyone actually get it?</strong> "Firing in Prometheus"
+is not "delivered to the right person".</li>
+<li><strong>One problem, how many pages?</strong> One outage triggers
+several rules. Without grouping and inhibition, each one notifies.</li>
+<li><strong>What if everything is down, including the alerting?</strong>
+Ratio alerts have no data to divide when the service vanishes. A broken
+Alertmanager sends nothing, which looks exactly like health.</li>
+<li><strong>Is the dashboard correct?</strong> A panel showing "No data"
+looks like a quiet period.</li>
+</ol>
+<h3 id="what-we-built">What We Built</h3>
+<p>ShipPulse, the zero-dependency Node.js service that the Lab 7
+pipelines deploy, was made observable and deployed on a 3-node kind
+cluster next to <strong>kube-prometheus-stack 94.4.0</strong>.</p>
+<ul>
+<li><strong>Instrumentation.</strong> <code>metrics.js</code> is a
+hand-written Prometheus client using text format 0.0.4. It exposes:
+<ul>
+<li>RED metrics per route: <code>shippulse_http_requests_total</code>,
+<code>shippulse_http_request_duration_seconds</code> (histogram),
+in-flight requests;</li>
+<li>a business counter (shipments ok/failed) and build info;</li>
+<li>process CPU and memory, and event-loop lag;</li>
+<li>the chaos currently injected.</li>
+</ul></li>
+<li><strong>Collection.</strong> The Prometheus Operator scrapes
+ShipPulse, the synthetic users and alert-sink through
+<strong>ServiceMonitors</strong> every 15 s.</li>
+<li><strong>Rules.</strong>
+<ul>
+<li>Recording rules turn counters into an <strong>SLO</strong> (99 % of
+<code>POST /api/ship</code> succeed): error ratios, burn rates,
+remaining budget, p50/p95/p99 and the mean.</li>
+<li>Seven alerting rules: multi-window burn-rate page and ticket,
+<code>absent()</code> outage, black-box probe, p95 latency, crash loop,
+replicas.</li>
+<li>Two naive rules run in <strong>shadow mode</strong> for
+comparison.</li>
+</ul></li>
+<li><strong>Alertmanager.</strong> A version-controlled routing tree:
+critical alerts to <code>oncall-pager</code>, warnings to
+<code>team-chat</code>, plus grouping, three inhibition rules and a dead
+man's switch.</li>
+<li><strong>Grafana.</strong> A 25-panel dashboard provisioned from a
+ConfigMap.</li>
+<li><strong>Proof.</strong>
+<ul>
+<li>Static: 22 unit tests, 10 promtool rule tests, 9 amtool route tests,
+dashboard lint, kubeconform.</li>
+<li>Live: <code>npm run validate</code>, 4 real incidents.</li>
+<li>Comparison: <code>npm run compare:naive</code>.</li>
+<li>CI: GitHub Actions runs the static gates, then an end-to-end
+incident on a fresh cluster.</li>
+</ul></li>
+</ul>
+<h3 id="experimental-environment">Experimental Environment</h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Component</th>
+<th style="text-align: left;">Version / Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Host OS</td>
+<td style="text-align: left;">Windows 11, Docker Desktop (engine 29.1.3,
+WSL2 backend, 7 GB)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Cluster</td>
+<td style="text-align: left;">kind v0.27.0 — Kubernetes v1.32.2;
+<code>shippulse-obs-control-plane</code>, <code>-worker</code>,
+<code>-worker2</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">Monitoring</td>
+<td style="text-align: left;">kube-prometheus-stack 94.4.0 (OCI chart):
+Prometheus Operator v0.95.2, Prometheus v3.16.0, Alertmanager v0.35.1,
+Grafana 13.3.2, kube-state-metrics v2.20.0, node-exporter v1.13.1</td>
+</tr>
+<tr>
+<td style="text-align: left;">App</td>
+<td style="text-align: left;">Node.js 22 (alpine image), 3 replicas;
+loadgen 10 req/s; alert-sink</td>
+</tr>
+<tr>
+<td style="text-align: left;">Static tools</td>
+<td style="text-align: left;">promtool (prometheus:v3.16.0), amtool
+(alertmanager:v0.35.1), kubeconform v0.6.7 + datreeio CRD catalog,
+hadolint 2.12.0 — all from pinned images</td>
+</tr>
+<tr>
+<td style="text-align: left;">Client tools</td>
+<td style="text-align: left;">kubectl v1.34.1, Helm v4.3.2, Node.js
+v22.17.0, gh 2.85.0</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<figure class="dash"><img src="screenshots/10-grafana-dashboard.png" alt="Screenshot 10: Grafana dashboard"><figcaption>Figure 1: The ShipPulse dashboard in Grafana, provisioned from <code>k8s/dashboards/shippulse-slo.json</code>: SLO stats, error ratio against the burn thresholds, mean vs percentiles, white-box vs black-box, saturation and delivered notifications.</figcaption></figure>
+
+<hr />
+<h2 id="2-environment-and-the-monitoring-stack-as-code">2. Environment
+and the Monitoring Stack as Code</h2>
+<h3 id="bringing-it-up-npm-run-up">Bringing it up
+(<code>npm run up</code>)</h3>
+<ol type="1">
+<li><code>kind create cluster --config k8s/kind-cluster.yaml</code>
+creates 3 nodes. Each UI is a NodePort on a fixed host port.
+Alertmanager is on <strong>9094</strong> and alert-sink on
+<strong>9096</strong>, because Windows HTTP.sys holds 9093 and 9095 on
+this machine.</li>
+<li>Two Secrets are created:
+<ul>
+<li><code>grafana-admin</code> (password generated into the git-ignored
+<code>.env</code>);</li>
+<li><code>alertmanager-shippulse</code> (from
+<code>monitoring/alertmanager/alertmanager.yml</code>).</li>
+</ul></li>
+<li><code>helm upgrade --install kps oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack --version 94.4.0 -f monitoring/values.yaml</code>.</li>
+<li>The ShipPulse image is built with an immutable tag
+(<code>&lt;commit12&gt;-&lt;time&gt;</code>) and loaded into every
+node.</li>
+<li><code>k8s/</code> is applied: the app, loadgen, alert-sink, three
+ServiceMonitors and the dashboard ConfigMap. Then the rule files are
+applied as PrometheusRule objects.</li>
+</ol>
+<h3 id="choices-in-monitoringvaluesyaml">Choices in
+<code>monitoring/values.yaml</code></h3>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Setting</th>
+<th style="text-align: left;">Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><code>kubeEtcd/kubeScheduler/kubeControllerManager/kubeProxy.enabled: false</code>
+and the matching <code>defaultRules</code> off</td>
+<td style="text-align: left;">kind binds these to 127.0.0.1 inside the
+node. Left on, they would ship alerts that fire forever, and people
+learn to ignore alerts</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>*SelectorNilUsesHelmValues: false</code></td>
+<td style="text-align: left;">select ServiceMonitors and rules from
+every namespace: the app team owns its monitoring objects</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>alertmanagerSpec.useExistingSecret</code>
++ <code>configSecret</code></td>
+<td style="text-align: left;">the routing tree stays a plain file that
+amtool can test, instead of being inlined in Helm values</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>grafana.sidecar.dashboards.searchNamespace: ALL</code></td>
+<td style="text-align: left;">the dashboard ships with the app, in
+namespace <code>shippulse</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">anonymous <code>Viewer</code></td>
+<td style="text-align: left;">headless screenshots; editing still needs
+admin</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="screenshots/01-cluster-stack.png" alt="Screenshot 01: cluster and stack"><figcaption>Figure 2: 3-node cluster, the <code>kps</code> Helm release and every monitoring Pod running.</figcaption></figure>
+
+<h3 id="one-rule-file-two-consumers">One rule file, two consumers</h3>
+<p>promtool tests plain rule files, but the Operator wants
+<code>PrometheusRule</code> objects. <code>scripts/rules.js</code> wraps
+each file by indenting it under <code>spec:</code>, with no YAML library
+and no second copy. The file that is tested is the file that runs.</p>
+<hr />
+<h2 id="3-instrumentation-metrics">3. Instrumentation
+(<code>/metrics</code>)</h2>
+<pre class="text"><code># TYPE shippulse_http_requests_total counter
+shippulse_http_requests_total{route=&quot;/api/ship&quot;,method=&quot;POST&quot;,code=&quot;201&quot;} 4211
+# TYPE shippulse_http_request_duration_seconds histogram
+shippulse_http_request_duration_seconds_bucket{route=&quot;/api/ship&quot;,method=&quot;POST&quot;,le=&quot;0.05&quot;} 4105
+shippulse_http_request_duration_seconds_bucket{route=&quot;/api/ship&quot;,method=&quot;POST&quot;,le=&quot;+Inf&quot;} 4211
+shippulse_build_info{version=&quot;2.0.0&quot;,commit=&quot;…&quot;,built_by=&quot;local&quot;,build_number=&quot;&quot;} 1</code></pre>
+<p><em>(Format example. The live excerpt is Figure 3.)</em></p>
+<ul>
+<li><strong>Bounded labels.</strong> Every URL maps to a fixed route
+set, and anything unknown becomes <code>other</code>. A unit test sends
+random URLs and checks they all map to <code>other</code>.</li>
+<li><strong>Histograms, not averages.</strong> Buckets can be summed
+across Pods and turned into p95 afterwards. A per-Pod percentile cannot
+be averaged.</li>
+<li><strong>Exactness.</strong> The suite sends 40 requests (a new TCP
+connection each, so they spread across Pods) and checks that the counter
+summed over 3 Pods rose by <strong>exactly 40</strong>.</li>
+<li><strong>Black-box.</strong> <code>loadgen</code> exports
+<code>shippulse_synthetic_requests_total{result="ok|error|unreachable"}</code>:
+what users experience, even when ShipPulse cannot report anything.</li>
+</ul>
+<figure><img src="screenshots/02-app-metrics.png" alt="Screenshot 02: app and metrics"><figcaption>Figure 3: ShipPulse, loadgen and alert-sink with their ServiceMonitors and PrometheusRules, and a live <code>/metrics</code> excerpt.</figcaption></figure>
+
+<figure><img src="screenshots/04-targets-rules.png" alt="Screenshot 04: targets and rules"><figcaption>Figure 4: Every scrape target is up, and the three ShipPulse rule groups evaluate with health <code>ok</code>.</figcaption></figure>
+
+<hr />
+<h2 id="4-rules-an-slo-and-alerts-worth-waking-up-for">4. Rules: an SLO
+and Alerts Worth Waking Up For</h2>
+<p><strong>SLO:</strong> 99 % of <code>POST /api/ship</code> succeed.
+The error budget is 1 %, and the burn rate is the error ratio divided by
+1 %.</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Alert</th>
+<th style="text-align: left;">Condition</th>
+<th style="text-align: left;">Severity → receiver</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td
+style="text-align: left;"><code>ShipPulseErrorBudgetFastBurn</code></td>
+<td style="text-align: left;">burn &gt; 14.4 over 5m
+<strong>and</strong> 1m, <code>for: 1m</code></td>
+<td style="text-align: left;">critical → oncall-pager</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>ShipPulseErrorBudgetSlowBurn</code></td>
+<td style="text-align: left;">burn &gt; 6 over 30m <strong>and</strong>
+5m, <code>for: 2m</code></td>
+<td style="text-align: left;">warning → team-chat</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ShipPulseDown</code></td>
+<td
+style="text-align: left;"><code>absent(up{job="shippulse"} == 1)</code>,
+<code>for: 30s</code></td>
+<td style="text-align: left;">critical → oncall-pager</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>ShipPulseSyntheticProbeFailing</code></td>
+<td style="text-align: left;">&gt; 50 % of synthetic requests fail,
+<code>for: 1m</code></td>
+<td style="text-align: left;">critical → oncall-pager</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ShipPulseHighLatencyP95</code></td>
+<td style="text-align: left;">p95 &gt; 500 ms with traffic,
+<code>for: 1m</code></td>
+<td style="text-align: left;">warning → team-chat</td>
+</tr>
+<tr>
+<td style="text-align: left;"><code>ShipPulsePodRestarting</code></td>
+<td style="text-align: left;">&gt; 1 restart in 5 m (per Pod)</td>
+<td style="text-align: left;">warning → team-chat</td>
+</tr>
+<tr>
+<td
+style="text-align: left;"><code>ShipPulseReplicasUnavailable</code></td>
+<td style="text-align: left;">available &lt; desired,
+<code>for: 2m</code></td>
+<td style="text-align: left;">warning → team-chat</td>
+</tr>
+</tbody>
+</table>
+<p>The windows follow the Google SRE Workbook's multi-window,
+multi-burn-rate pattern, <strong>time-compressed</strong> for a lab
+session: 5m/1m and 30m/5m instead of 1h/5m and 6h/30m on a 30-day SLO.
+The long window proves the burn matters; the short one makes the alert
+resolve quickly. Every alert carries <code>summary</code>,
+<code>description</code> and a <code>runbook_url</code> into <a
+href="RUNBOOK.md"><code>RUNBOOK.md</code></a>.</p>
+<h3 id="unit-tests-for-the-rules">Unit tests for the rules</h3>
+<p><code>promtool test rules</code> feeds synthetic series and asserts
+the exact alerts, labels and annotations. The ten cases:</p>
+<ol type="1">
+<li>Healthy service: error ratio is exactly 0, not "no data".</li>
+<li>Fast burn pages.</li>
+<li>An 8 % slow burn opens a ticket, not a page.</li>
+<li>A 30 s blip: the naive alert fires, the burn-rate alert does
+not.</li>
+<li>Tail latency: the mean is 180 ms so the average alert is silent; the
+p95 alert fires.</li>
+<li>Total outage: <code>absent()</code> fires.</li>
+<li>Black-box failure.</li>
+<li>Crash loop.</li>
+<li>Replicas unavailable.</li>
+<li>Recovery: <code>ShipPulseDown</code> keeps firing for 1 minute after
+the target is back, so its symptoms cannot leak a page.</li>
+</ol>
+<hr />
+<h2 id="5-alertmanager-routing-grouping-inhibition-dead-mans-switch">5.
+Alertmanager: Routing, Grouping, Inhibition, Dead Man's Switch</h2>
+<div class="sourceCode" id="cb2"><pre
+class="sourceCode yaml"><code class="sourceCode yaml"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">route</span><span class="kw">:</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">receiver</span><span class="kw">:</span><span class="at"> platform-inbox</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group_by</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">alertname</span><span class="kw">,</span><span class="at"> namespace</span><span class="kw">]</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group_wait</span><span class="kw">:</span><span class="at"> 10s</span></span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">group_interval</span><span class="kw">:</span><span class="at"> 30s</span></span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">repeat_interval</span><span class="kw">:</span><span class="at"> 4h</span></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="fu">routes</span><span class="kw">:</span></span>
+<span id="cb2-8"><a href="#cb2-8" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="at"> </span><span class="fu">matchers</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">alertname = </span><span class="st">&quot;Watchdog&quot;</span><span class="kw">],</span><span class="at"> </span><span class="fu">receiver</span><span class="kw">:</span><span class="at"> deadmans-switch</span><span class="kw">,</span><span class="at"> </span><span class="fu">repeat_interval</span><span class="kw">:</span><span class="at"> 1m </span><span class="kw">}</span></span>
+<span id="cb2-9"><a href="#cb2-9" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="at"> </span><span class="fu">matchers</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">team = </span><span class="st">&quot;naive&quot;</span><span class="kw">],</span><span class="at">         </span><span class="fu">receiver</span><span class="kw">:</span><span class="at"> naive-inbox </span><span class="kw">}</span><span class="co">          # shadow alerts</span></span>
+<span id="cb2-10"><a href="#cb2-10" aria-hidden="true" tabindex="-1"></a><span class="at">    </span><span class="kw">-</span><span class="at"> </span><span class="fu">matchers</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">service = </span><span class="st">&quot;shippulse&quot;</span><span class="kw">]</span></span>
+<span id="cb2-11"><a href="#cb2-11" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">receiver</span><span class="kw">:</span><span class="at"> team-chat</span></span>
+<span id="cb2-12"><a href="#cb2-12" aria-hidden="true" tabindex="-1"></a><span class="at">      </span><span class="fu">routes</span><span class="kw">:</span></span>
+<span id="cb2-13"><a href="#cb2-13" aria-hidden="true" tabindex="-1"></a><span class="at">        </span><span class="kw">-</span><span class="at"> </span><span class="kw">{</span><span class="at"> </span><span class="fu">matchers</span><span class="kw">:</span><span class="at"> </span><span class="kw">[</span><span class="at">severity = </span><span class="st">&quot;critical&quot;</span><span class="kw">],</span><span class="at"> </span><span class="fu">receiver</span><span class="kw">:</span><span class="at"> oncall-pager </span><span class="kw">}</span></span>
+<span id="cb2-14"><a href="#cb2-14" aria-hidden="true" tabindex="-1"></a><span class="fu">inhibit_rules</span><span class="kw">:</span></span>
+<span id="cb2-15"><a href="#cb2-15" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> </span><span class="fu">ShipPulseDown            mutes every other ShipPulse alert   (equal</span><span class="kw">:</span><span class="at"> namespace)</span></span>
+<span id="cb2-16"><a href="#cb2-16" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> ...FastBurn              mutes SlowBurn and SyntheticProbeFailing</span></span>
+<span id="cb2-17"><a href="#cb2-17" aria-hidden="true" tabindex="-1"></a><span class="at">  </span><span class="kw">-</span><span class="at"> severity=critical        mutes severity=warning of the same alertname</span></span></code></pre></div>
+<p><em>(Abridged. The full file is
+<code>monitoring/alertmanager/alertmanager.yml</code>.)</em></p>
+<ul>
+<li><strong>Tested.</strong> <code>amtool check-config</code> and 9
+route cases (labels → receiver).</li>
+<li><strong>Delivery is recorded.</strong> Every receiver is a webhook
+into <strong>alert-sink</strong>, which stores the receiver, status,
+alerts and group key. That is how the suite proves who was told, once,
+and that the resolve message arrived.</li>
+</ul>
+<figure><img src="screenshots/03-static-gates.png" alt="Screenshot 03: static gates"><figcaption>Figure 5: Static gates: 22 unit tests, lint, promtool (rules check + 10 tests), amtool (config + 9 routes), dashboard lint, kubeconform (13 objects).</figcaption></figure>
+
+<figure><img src="screenshots/07-alertmanager-routing.png" alt="Screenshot 07: routing"><figcaption>Figure 6: The routing tree Alertmanager actually runs, and every notification alert-sink received, by receiver.</figcaption></figure>
+
+<hr />
+<h2 id="6-grafana-dashboard-as-code">6. Grafana: Dashboard as Code</h2>
+<ul>
+<li><code>k8s/dashboards/shippulse-slo.json</code> (uid
+<code>shippulse-slo</code>, 25 panels) is generated into a ConfigMap
+labelled <code>grafana_dashboard: "1"</code>. The Grafana sidecar loads
+it, and UI editing is off.</li>
+<li>It has <code>$datasource</code> and <code>$namespace</code>
+variables, plus annotations for firing alerts and Pod (re)starts.</li>
+<li><strong>Row 1, SLO:</strong> availability, budget left, 5m burn,
+p95, throughput, alerts firing, Pods up, synthetic success, injected
+chaos, running commit, dead man's switch age.</li>
+<li><strong>Rows 2–3:</strong> requests by route/status, error ratio vs
+the 6 % and 14.4 % lines, burn rate, mean vs p50/p95/p99.</li>
+<li><strong>Row 4:</strong> latency heatmap, and white-box vs black-box
+success.</li>
+<li><strong>Rows 5–6:</strong> CPU, memory, event-loop lag, restarts,
+replicas, notifications by receiver, a live alerts table.</li>
+<li><strong>Checked twice:</strong>
+<ul>
+<li>statically: stable uid, unique ids, datasource variables;</li>
+<li>live: all 34 panel queries run against Prometheus and must return
+data.</li>
+</ul></li>
+</ul>
+<figure><img src="screenshots/15-grafana-incident.png" alt="Screenshot 15: dashboard during incident"><figcaption>Figure 7: The same dashboard during a live incident (every shipment failing): burn rate far above 14.4x, budget exhausted, alert annotations on the graphs.</figcaption></figure>
+
+<figure><img src="screenshots/16-prometheus-alerts-incident.png" alt="Screenshot 16: Prometheus alerts during incident"><figcaption>Figure 8: Prometheus <code>/alerts</code> during the incident.</figcaption></figure>
+
+<figure><img src="screenshots/17-incident-alerts.png" alt="Screenshot 17: incident alerts"><figcaption>Figure 9: During the incident, what fired in Prometheus, what Alertmanager suppressed (inhibited), and what actually reached a human.</figcaption></figure>
+
+<hr />
+<h2 id="7-results-real-incidents-npm-run-validate">7. Results: Real
+Incidents (<code>npm run validate</code>)</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Incident</th>
+<th style="text-align: left;">How it was caused</th>
+<th style="text-align: left;">Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">A: every shipment fails</td>
+<td style="text-align: left;"><code>errorRate=1</code> on all Pods</td>
+<td style="text-align: left;">FastBurn fired at 125 s;
+<code>oncall-pager</code> notified at 123 s; team chat not notified. 4
+alerts firing (fast burn, slow burn, probe, naive shadow) → <strong>1
+page</strong>: slow burn and probe <code>inhibitedBy</code> FastBurn.
+Resolve message 75 s after the fix</td>
+</tr>
+<tr>
+<td style="text-align: left;">B: 20 % of shipments +1.5 s</td>
+<td style="text-align: left;">latency chaos</td>
+<td style="text-align: left;">p95 <strong>2.14 s</strong> while the mean
+was <strong>0.33 s</strong>; <code>ShipPulseHighLatencyP95</code> →
+team-chat at 113 s, not the pager; the naive average alert stayed
+silent; resolved 87 s after the fix</td>
+</tr>
+<tr>
+<td style="text-align: left;">C: two Pods crash twice</td>
+<td style="text-align: left;"><code>POST /admin/crash</code></td>
+<td style="text-align: left;"><code>ShipPulsePodRestarting</code> fired
+once per Pod; both travelled in one alert group</td>
+</tr>
+<tr>
+<td style="text-align: left;">D: scaled to zero</td>
+<td
+style="text-align: left;"><code>kubectl scale --replicas=0</code></td>
+<td style="text-align: left;"><code>ShipPulseDown</code> paged at 64 s;
+the black-box probe saw it; the white-box error ratio returned
+<strong>no data</strong>, so the SLO alert was blind; 0 symptom
+notifications (inhibited); resolved 77 s after scale-up (includes the 1m
+<code>keep_firing_for</code>)</td>
+</tr>
+</tbody>
+</table>
+<p>Also checked:</p>
+<ul>
+<li>every monitoring Pod Ready, 27/27 targets up, 26 rules healthy;</li>
+<li>all 34 dashboard queries return data;</li>
+<li>40 → 40 exact counting;</li>
+<li>white-box and black-box agree (8.51 vs 8.58 shipments/s);</li>
+<li>Watchdog heartbeats kept arriving through all incidents.</li>
+</ul>
+<figure><img src="screenshots/05-validate.png" alt="Screenshot 05: validate"><figcaption>Figure 10: <code>npm run validate</code>, the full run with four real incidents.</figcaption></figure>
+
+<figure><img src="screenshots/13-alert-sink.png" alt="Screenshot 13: alert-sink"><figcaption>Figure 11: alert-sink, the inbox of every notification Alertmanager delivered, with the dead man's switch status.</figcaption></figure>
+
+<h3 id="in-ci">In CI</h3>
+<p>GitHub Actions runs the six static gates in parallel, then an
+<strong>e2e</strong> job:</p>
+<ol type="1">
+<li><code>helm/kind-action</code> creates the same kind cluster;</li>
+<li><code>npm run up</code> installs the stack and the app;</li>
+<li><code>validate --quick</code> injects incident A on a fresh
+runner.</li>
+</ol>
+<p>Result: <strong>19/19</strong>. Page at 103 s, resolve message 60 s
+after the fix.</p>
+<figure><img src="screenshots/08-github-actions.png" alt="Screenshot 08: GitHub Actions"><figcaption>Figure 12: Observability CI on GitHub: static gates, then the end-to-end incident on a real cluster.</figcaption></figure>
+
+<hr />
+<h2
+id="8-measured-baseline-naive-alerting-vs-this-design-npm-run-comparenaive">8.
+Measured Baseline: Naive Alerting vs This Design
+(<code>npm run compare:naive</code>)</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Naive practice</th>
+<th style="text-align: left;">What was measured</th>
+<th style="text-align: left;">What ShipPulse does instead</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Raw 1m threshold, no
+<code>for:</code></td>
+<td style="text-align: left;">four 20 s blips → 4 firing episodes, 8
+notifications</td>
+<td style="text-align: left;">burn rate on two windows: 0 pages, peak
+burn 12.0x &lt; 14.4x; one slow-burn ticket to team chat (≈ 11 % of
+shipments really failed)</td>
+</tr>
+<tr>
+<td style="text-align: left;">Average latency</td>
+<td style="text-align: left;">15 % of requests at +1.5 s: mean 0.228 s
+(under 500 ms), naive alert silent</td>
+<td style="text-align: left;">p95 1.95 s (p99 2.39 s) → alert fires</td>
+</tr>
+<tr>
+<td style="text-align: left;">Every alert notifies</td>
+<td style="text-align: left;">full outage: 4 alerts firing</td>
+<td style="text-align: left;">routing + inhibition: 1 page
+(<code>ShipPulseErrorBudgetFastBurn</code> to
+<code>oncall-pager</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">No dead man's switch</td>
+<td style="text-align: left;">Alertmanager down during an outage:
+Prometheus fires, 0 pages</td>
+<td style="text-align: left;">heartbeat flagged stale (176 s old,
+threshold 120 s); the delayed page arrives 72 s after the restore</td>
+</tr>
+</tbody>
+</table>
+<figure><img src="screenshots/06-naive-vs-production.png" alt="Screenshot 06: naive vs production"><figcaption>Figure 13: <code>npm run compare:naive</code>, measured on the live cluster.</figcaption></figure>
+
+<hr />
+<h2 id="9-beyond-the-baseline-self-learning-initiatives">9. Beyond the
+Baseline: Self-Learning Initiatives</h2>
+<p>Full write-up in <a
+href="SELF_LEARNING.md"><code>SELF_LEARNING.md</code></a>.</p>
+<ol type="1">
+<li><strong>Hand-written instrumentation with bounded
+cardinality.</strong> The exposition format is pinned by unit tests; 40
+→ 40 exact counting live.</li>
+<li><strong>An SLO with multi-window, multi-burn-rate alerts.</strong>
+Recording rules for ratios, burn rate, budget and percentiles.</li>
+<li><strong>Rules and routing as tested code.</strong> promtool and
+amtool from the cluster's own image versions, in CI.</li>
+<li><strong>Delivery proven, not assumed.</strong> alert-sink records
+receiver, status and timing for every notification.</li>
+<li><strong>One page per problem.</strong> Severity routing, grouping,
+three inhibition rules: 4 firing → 1 page.</li>
+<li><strong>White-box + black-box.</strong> <code>absent()</code> and
+synthetic users catch the outage that ratio alerts cannot see.</li>
+<li><strong>Dead man's switch.</strong> A Watchdog heartbeat detects a
+broken alerting path.</li>
+<li><strong>Dashboards as code, verified.</strong> Provisioned
+ConfigMap, lint, and 34/34 live queries.</li>
+<li><strong>Shadow-mode naive alerts.</strong> Measured side by side on
+the same incidents without paging anyone.</li>
+<li><strong>Runbooks and an e2e CI.</strong> Every alert links to its
+runbook; GitHub Actions reproduces an incident on a fresh cluster.</li>
+</ol>
+<hr />
+<h2 id="10-problems-encountered--resolutions">10. Problems Encountered
+&amp; Resolutions</h2>
+<table>
+<thead>
+<tr>
+<th style="text-align: left;">Problem</th>
+<th style="text-align: left;">Root cause</th>
+<th style="text-align: left;">Resolution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: left;">Host ports 9093/9095 unusable</td>
+<td style="text-align: left;">held by Windows HTTP.sys (PID 4)</td>
+<td style="text-align: left;">Alertmanager mapped to 9094, alert-sink to
+9096</td>
+</tr>
+<tr>
+<td style="text-align: left;">alert-sink never became Ready; loadgen
+metrics missing</td>
+<td style="text-align: left;">the image sets <code>PORT=3000</code> for
+the app, and the sidecar processes read the same variable</td>
+<td style="text-align: left;">separate <code>SINK_PORT</code> /
+<code>METRICS_PORT</code></td>
+</tr>
+<tr>
+<td style="text-align: left;">First CI run failed at kubeconform</td>
+<td style="text-align: left;">transient GHCR <code>EOF</code> while
+pulling the image</td>
+<td style="text-align: left;">explicit pull with 3 attempts</td>
+</tr>
+<tr>
+<td style="text-align: left;">"Prometheus scrapes 3 Pods" failed right
+after a deploy</td>
+<td style="text-align: left;">terminated Pods linger as down targets;
+<code>rate()</code> needs two samples</td>
+<td style="text-align: left;">the suite waits for the 3 current Pods and
+populated rules first</td>
+</tr>
+<tr>
+<td style="text-align: left;">Healthy-baseline check saw a 50 % error
+ratio</td>
+<td style="text-align: left;">the previous run's incident was still
+inside the 5 m window</td>
+<td style="text-align: left;">the warm-up waits for the window to clear
+— measure the measurement</td>
+</tr>
+<tr>
+<td style="text-align: left;">All 40 test requests hit one Pod</td>
+<td style="text-align: left;">HTTP keep-alive reuses one connection, so
+kube-proxy balances only once</td>
+<td style="text-align: left;">a new connection per request
+(<code>agent: false</code>)</td>
+</tr>
+<tr>
+<td style="text-align: left;">"One notification carries both Pods"
+failed</td>
+<td style="text-align: left;">the Pods crossed the threshold in
+different evaluations; Alertmanager sent the first, then the group
+update after <code>group_interval</code></td>
+<td style="text-align: left;">the correct assertion is one alert group
+(one <code>groupKey</code>), not one first message</td>
+</tr>
+<tr>
+<td style="text-align: left;">In a full outage the black-box probe paged
+15 s <strong>before</strong> <code>ShipPulseErrorBudgetFastBurn</code>
+fired: 2 pages for one outage (first <code>compare:naive</code>
+run)</td>
+<td style="text-align: left;">inhibition only suppresses targets while
+the source is firing; both alerts had <code>for: 1m</code>, and the
+probe's 1-minute ratio crosses its threshold sooner than the 5-minute
+burn rate</td>
+<td style="text-align: left;"><code>for: 2m</code> on
+<code>ShipPulseSyntheticProbeFailing</code>, so FastBurn always fires
+first; a promtool case (probe still pending at 7m) fails on the old rule
+and passes on the new one. Re-run: 4 alerts → 1 page</td>
+</tr>
+<tr>
+<td style="text-align: left;">After an outage, on-call got a page for
+<code>ShipPulseSyntheticProbeFailing</code> 15 s after
+<code>ShipPulseDown</code> resolved</td>
+<td style="text-align: left;">inhibition lasts only while the source
+fires; the probe's 1-minute window still held the outage when the source
+cleared</td>
+<td style="text-align: left;"><code>keep_firing_for: 1m</code> on
+<code>ShipPulseDown</code>, so the cause outlives its symptoms; promtool
+test 10 pins it</td>
+</tr>
+<tr>
+<td style="text-align: left;">"One page for one problem" counted an
+extra notification</td>
+<td style="text-align: left;">a <em>resolved</em> message from the
+previous run's crash loop arrived inside the window</td>
+<td style="text-align: left;">count only <em>firing</em>
+notifications</td>
+</tr>
+<tr>
+<td style="text-align: left;">Alertmanager cluster status
+<code>disabled</code></td>
+<td style="text-align: left;">one replica has no gossip cluster</td>
+<td style="text-align: left;">accepted for a single replica</td>
+</tr>
+<tr>
+<td style="text-align: left;">Every docs push started a 20-minute e2e
+run</td>
+<td style="text-align: left;">no path filter</td>
+<td style="text-align: left;"><code>paths-ignore</code> for docs, and
+<code>concurrency</code> cancels superseded runs</td>
+</tr>
+</tbody>
+</table>
+<h2 id="11-key-learnings--engineering-reflections">11. Key Learnings
+&amp; Engineering Reflections</h2>
+<ol type="1">
+<li><strong>An alert is a promise to a person.</strong> It should mean
+"act now". Burn-rate alerts with <code>for:</code> are tuned to user
+impact, not to noise.</li>
+<li><strong>Fired is not delivered.</strong> Without recording delivery,
+the routing tree is only a guess. alert-sink turned every routing and
+inhibition claim into a check.</li>
+<li><strong>The absence of data is data.</strong> A dead service has no
+error ratio, and a dead Alertmanager sends no alerts.
+<code>absent()</code>, a black-box probe and a dead man's switch cover
+what ratios cannot.</li>
+<li><strong>Averages lie about users.</strong> The mean of 0.33 s hid
+that one user in five waited about 1.5 s.</li>
+<li><strong>Monitoring config is code.</strong> One rule file tested by
+promtool and applied unchanged, a routing tree tested by amtool, and a
+dashboard linted and queried in CI.</li>
+</ol>
+<h2 id="12-limitations--threats-to-validity">12. Limitations &amp;
+Threats to Validity</h2>
+<ul>
+<li>SLO windows are time-compressed (5m/1m and 30m/5m with a 30-minute
+budget). Thresholds and windows would be re-derived for a 30-day
+SLO.</li>
+<li>There is one Prometheus and one Alertmanager replica with no
+persistent volume. A restart loses history, silences and notification
+state. Production would use replicas, persistent storage, and long-term
+storage such as Thanos or Mimir.</li>
+<li>alert-sink stands in for PagerDuty and Slack. Delivery is proven to
+a webhook, not to a phone.</li>
+<li>Chaos endpoints are unauthenticated (lab only,
+<code>CHAOS_ENABLED=1</code>). Grafana allows anonymous read-only access
+for screenshots.</li>
+<li>All nodes run on one machine, so a real node or network failure is
+not simulated.</li>
+</ul>
+<h2 id="13-reproduction">13. Reproduction</h2>
+<div class="sourceCode" id="cb3"><pre
+class="sourceCode powershell"><code class="sourceCode powershell"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>npm test <span class="op">;</span> npm run check<span class="op">:</span>monitoring</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>npm run up                                   <span class="co"># kind + kube-prometheus-stack + ShipPulse</span></span>
+<span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>npm run validate <span class="op">;</span> npm run compare<span class="op">:</span>naive     <span class="co"># ~20 min each, real incidents</span></span>
+<span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>python scripts<span class="op">/</span>capture-evidence<span class="op">.</span><span class="fu">py</span>           <span class="co"># regenerates every figure</span></span>
+<span id="cb3-5"><a href="#cb3-5" aria-hidden="true" tabindex="-1"></a>python scripts<span class="op">/</span>build-pdf<span class="op">.</span><span class="fu">py</span>                  <span class="co"># docs/2547105_Lab8.pdf</span></span>
+<span id="cb3-6"><a href="#cb3-6" aria-hidden="true" tabindex="-1"></a>npm run down</span></code></pre></div>
+</body></html>

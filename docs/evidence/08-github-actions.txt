@@ -1,0 +1,33 @@
+PS Lab 8> gh run list -R Achindra2003/devops-lab8-observability-shippulse -L 6
+completed	success	ShipPulseDown keep_firing_for 1m (stops a symptom page after recovery…	Observability CI	main	push	46932025917	8m23s	2026-12-02T17:09:38Z
+completed	cancelled	validate: assert one alert group for the crash loop, not one first no…	Observability CI	main	push	46930828337	8m11s	2026-12-02T17:01:52Z
+completed	cancelled	CI: skip docs-only pushes, cancel superseded runs	Observability CI	main	push	46930634611	1m20s	2026-12-02T17:00:45Z
+completed	cancelled	Self-learning report draft	Observability CI	main	push	46930553684	25s	2026-12-02T17:00:09Z
+completed	cancelled	Study notes 02/03, PDF builder for Lab 8	Observability CI	main	push	46930431721	1m14s	2026-12-02T16:59:27Z
+completed	cancelled	README for Lab 8	Observability CI	main	push	46930068245	4m7s	2026-12-02T16:56:46Z
+
+PS Lab 8> gh run view -R Achindra2003/devops-lab8-observability-shippulse 46932025917
+
+✓ main Observability CI · 46932025917
+Triggered via push about 22 hours ago
+
+JOBS
+✓ lint in 8s (ID 143643249978)
+✓ alertmanager (amtool check + route tests) in 9s (ID 143643250257)
+✓ dockerfile-lint in 19s (ID 143643250335)
+✓ test in 5s (ID 143643250383)
+✓ dashboard lint + kubeconform in 15s (ID 143643250452)
+✓ rules (promtool check + unit tests) in 10s (ID 143643250917)
+✓ e2e (kind + kube-prometheus-stack + real incident) in 7m34s (ID 143643485298)
+
+ANNOTATIONS
+! Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
+e2e (kind + kube-prometheus-stack + real incident): .github#2
+
+
+ARTIFACTS
+validate-quick
+
+For more information about a job, try: gh run view --job=<job-id>
+View this run on GitHub: https://github.com/Achindra2003/devops-lab8-observability-shippulse/actions/runs/46932025917
+

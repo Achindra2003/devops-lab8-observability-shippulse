@@ -1,0 +1,64 @@
+
+==============================================================================
+ npm run validate: Prometheus, Alertmanager and Grafana, checked against real incidents
+ ShipPulse — DevOps Lab 8 — Achindra Sharma (2547105)
+==============================================================================
+    warm-up: targets settled and recording rules populated after 0 s
+
+--- 1. The monitoring stack is up and wired to ShipPulse
+PASS  every monitoring Pod is Ready  — 8/8 Ready
+PASS  Prometheus scrapes every ShipPulse Pod (ServiceMonitor)  — 3/3 up
+PASS  black-box (loadgen) and alert-sink targets are up  — loadgen 1/1, alert-sink 1/1
+PASS  node-exporter on every node and kube-state-metrics are up  — node-exporter 3/3, kube-state-metrics 1
+PASS  no target in the whole cluster is down  — 27 targets, all up
+PASS  ShipPulse rule groups are loaded from the PrometheusRules and evaluate cleanly  — shippulse.naive, shippulse.alerts, shippulse.sli — 26 rules, 0 unhealthy
+PASS  Alertmanager runs the routing tree from monitoring/alertmanager/alertmanager.yml  — cluster disabled, receivers oncall-pager, team-chat, deadmans-switch, naive-inbox, platform-inbox
+PASS  Grafana has the Prometheus and Alertmanager data sources  — Alertmanager (alertmanager), Prometheus (prometheus)
+PASS  the ShipPulse dashboard was provisioned from its ConfigMap  — "ShipPulse — SLO, RED metrics and alerting" — 25 panels, provisioned: true
+PASS  every dashboard query returns data  — 34/34 queries answered
+PASS  dead man's switch: Watchdog heartbeats are arriving at alert-sink  — last heartbeat 86 s ago
+
+--- 2. The instrumentation is exact
+PASS  40 requests sent through the Service are counted exactly once across 3 Pods  — counter delta 40
+    spread over Pods: 4twhx=17, dpd54=21, 2jrs4=15
+PASS  white-box (service) and black-box (synthetic users) agree on the shipment rate  — service 8.51/s, synthetic users 8.58/s
+PASS  healthy baseline: error ratio is 0, not "no data"  — 5m error ratio 0
+
+--- 3. Incident A — every shipment fails (error-budget fast burn, critical)
+    chaos errorRate=1 injected into 3/3 Pods
+PASS  ShipPulseErrorBudgetFastBurn fires in Prometheus  — after 125 s (5m AND 1m windows above 14.4x, then for: 1m)
+PASS  …and Alertmanager pages on-call (oncall-pager receiver)  — delivered 123 s after the failure began
+PASS  …to on-call only: team chat did not get the page
+    also firing in Prometheus: ShipPulseSyntheticProbeFailing (yes), ShipPulseErrorBudgetSlowBurn (yes)
+PASS  Alertmanager inhibits the symptoms (slow burn, synthetic probe) while the fast burn is firing  — inhibitedBy: probe=true, slow burn=true
+PASS  one page for one problem  — 4 ShipPulse alerts firing (NaiveHighErrorRate, ShipPulseErrorBudgetFastBurn, ShipPulseErrorBudgetSlowBurn, ShipPulseSyntheticProbeFailing) -> 1 notification to a human
+    chaos reset: shipments succeed again
+PASS  the resolve notification reaches on-call after the fix  — 75 s after the fix (short 1m window, send_resolved: true)
+
+--- 4. Incident B — 20 % of shipments take 1.5 s (latency, warning)
+PASS  ShipPulseHighLatencyP95 fires  — after 105 s; p95 2.14 s while the mean is only 0.33 s
+PASS  …and goes to team chat, not to the pager  — delivered 113 s after latency began
+PASS  the naive average-latency alert stays silent (the mean hides the tail)  — mean 0.33 s < 0.5 s threshold
+PASS  …and resolves after the fix  — 87 s after the fix
+
+--- 5. Incident C — two Pods crash repeatedly (crash loop, grouped notification)
+    round 1: crashed shippulse-f44c7f9b8-2jrs4, shippulse-f44c7f9b8-4twhx
+    round 2: crashed shippulse-f44c7f9b8-2jrs4, shippulse-f44c7f9b8-4twhx
+PASS  ShipPulsePodRestarting fires once per crashing Pod  — firing for shippulse-f44c7f9b8-2jrs4, shippulse-f44c7f9b8-4twhx
+PASS  …grouped by alertname: both Pods travel in one alert group  — 1 notification(s), 1 group, latest carries 2 Pods (group_by: [alertname, namespace])
+
+--- 6. Incident D — ShipPulse scaled to zero (total outage: white-box goes blind)
+    scaled deploy/shippulse to 0 replicas
+PASS  ShipPulseDown fires (absent() on the scrape target)  — after 65 s
+PASS  …and pages on-call  — delivered 64 s after the outage began
+PASS  the black-box probe sees the outage too  — synthetic users get no answer
+PASS  the white-box error-ratio SLO alert is blind: no samples, no alert  — namespace:shippulse_ship_error_ratio:rate1m returns no data
+PASS  ShipPulseDown inhibits the symptom alerts (probe failing)  — 0 symptom notifications delivered
+PASS  …and resolves once the Pods are back  — 77 s after scaling back up
+
+--- 7. The alerting pipeline itself
+PASS  Watchdog heartbeat still arriving after all incidents  — 54 heartbeats received, last 85 s ago
+    alert-sink has recorded 136 notifications in total (all receivers); error ratio now 0.0 %
+
+------------------------------------------------------------------------------
+RESULT: 33/33 checks passed

@@ -1,0 +1,39 @@
+PS Lab 8> node scripts/inspect.js slo
+SLO: 99 % of POST /api/ship succeed (30-minute lab window)
+  availability (30m)     70.5 %
+  error budget left      -100.0 %
+  burn rate 1m/5m/30m    100.00 / 66.89 / 29.52
+  latency p50/p95/p99    22 ms / 47 ms / 49 ms
+  shipments / s          8.51
+  synthetic success      13.6 %
+
+PS Lab 8> node scripts/inspect.js alerts
+ALERT                             PROMETHEUS  ALERTMANAGER              SEVERITY
+KubeAPIErrorBudgetBurn            pending     -                         warning
+NaiveHighErrorRate                firing      active                    warning
+ShipPulseErrorBudgetFastBurn      firing      active                    critical
+ShipPulseErrorBudgetSlowBurn      firing      suppressed (inhibited)    warning
+ShipPulseSyntheticProbeFailing    firing      suppressed (inhibited)    critical
+Watchdog                          firing      active                    none
+
+PS Lab 8> node scripts/inspect.js sink
+RECEIVER         ALERT                            STATUS      COUNT
+deadmans-switch  Watchdog                         firing      63
+naive-inbox      NaiveHighErrorRate               firing      16
+naive-inbox      NaiveHighErrorRate               resolved    13
+oncall-pager     ShipPulseDown                    firing      2
+oncall-pager     ShipPulseDown                    resolved    3
+oncall-pager     ShipPulseErrorBudgetFastBurn     firing      8
+oncall-pager     ShipPulseErrorBudgetFastBurn     resolved    7
+oncall-pager     ShipPulseSyntheticProbeFailing   firing      2
+oncall-pager     ShipPulseSyntheticProbeFailing   resolved    1
+platform-inbox   KubeAPIErrorBudgetBurn           firing      2
+platform-inbox   KubeAPIErrorBudgetBurn           resolved    2
+team-chat        ShipPulseErrorBudgetSlowBurn     firing      8
+team-chat        ShipPulseErrorBudgetSlowBurn     resolved    6
+team-chat        ShipPulseHighLatencyP95          firing      5
+team-chat        ShipPulseHighLatencyP95          resolved    5
+team-chat        ShipPulsePodRestarting           firing      5
+team-chat        ShipPulsePodRestarting           resolved    3
+dead man's switch: last Watchdog heartbeat 18 s ago (healthy)
+

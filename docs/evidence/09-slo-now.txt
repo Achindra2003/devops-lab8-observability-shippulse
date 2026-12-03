@@ -1,0 +1,14 @@
+PS Lab 8> node scripts/inspect.js slo
+SLO: 99 % of POST /api/ship succeed (30-minute lab window)
+  availability (30m)     74.7 %
+  error budget left      -100.0 %
+  burn rate 1m/5m/30m    0.00 / 0.00 / 25.28
+  latency p50/p95/p99    22 ms / 47 ms / 49 ms
+  shipments / s          8.49
+  synthetic success      100.0 %
+
+PS Lab 8> node scripts/inspect.js alerts
+ALERT                             PROMETHEUS  ALERTMANAGER              SEVERITY
+Watchdog                          firing      active                    none
+KubeAPIErrorBudgetBurn            pending     -                         warning
+

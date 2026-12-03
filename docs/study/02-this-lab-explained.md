@@ -31,10 +31,10 @@
 1. The suite runs `kubectl exec <pod> -- wget --post-data= http://127.0.0.1:3000/admin/chaos?errorRate=1` on all 3 Pods.
 2. Every `POST /api/ship` returns 500 and `code="500"` counters climb.
 3. The recording rules show the 1m error ratio reaching 1.0 within a minute, and the 5m ratio crossing 14.4 % shortly after.
-4. `ShipPulseErrorBudgetFastBurn` turns **pending**, then **firing** after `for: 1m` (measured: 110 s from the first failure).
-5. Prometheus sends the alert to Alertmanager. It matches `service=shippulse` and `severity=critical`, so it goes to `oncall-pager`. After `group_wait: 5s`, the webhook reaches alert-sink (measured: 111 s).
+4. `ShipPulseErrorBudgetFastBurn` turns **pending**, then **firing** after `for: 1m` (measured: 125 s from the first failure).
+5. Prometheus sends the alert to Alertmanager. It matches `service=shippulse` and `severity=critical`, so it goes to `oncall-pager`. After `group_wait: 5s`, the webhook reaches alert-sink (measured: 123 s).
 6. The synthetic probe alert and the slow-burn alert fire next. The inhibition rule (source FastBurn) marks them `inhibitedBy`, so they are never delivered.
-7. The chaos is reset. The 1m window clears, the alert resolves, and `send_resolved: true` delivers a "resolved" message (measured: 85 s after the fix).
+7. The chaos is reset. The 1m window clears, the alert resolves, and `send_resolved: true` delivers a "resolved" message (measured: 75 s after the fix).
 
 ## 5. The other incidents
 | Incident | How it is caused | Expected alert → receiver |

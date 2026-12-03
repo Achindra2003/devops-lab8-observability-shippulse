@@ -1,13 +1,13 @@
 # Lab 8 Report: Prometheus Monitoring, Alertmanager Alerts and Grafana Dashboards
 
-**Course:** MCA Trimester 5 — DevOps Lab (Lab 8)
-**Submission Type:** Individual Lab Submission
-**Student Name:** Achindra Sharma
-**Register Number:** 2547105
-**Class / Section:** 4MCA A
-**Application:** ShipPulse (the Lab 7 service) — SLO burn-rate alerting, routing and inhibition, dashboards as code, validated against real incidents
-**GitHub Repository:** https://github.com/Achindra2003/devops-lab8-observability-shippulse
-**Launch Command:** `npm run up`
+**Course:** MCA Trimester 5 — DevOps Lab (Lab 8)  
+**Submission Type:** Individual Lab Submission  
+**Student Name:** Achindra Sharma  
+**Register Number:** 2547105  
+**Class / Section:** 4MCA A  
+**Application:** ShipPulse (the Lab 7 service) — SLO burn-rate alerting, routing and inhibition, dashboards as code, validated against real incidents  
+**GitHub Repository:** https://github.com/Achindra2003/devops-lab8-observability-shippulse  
+**Launch Command:** `npm run up`  
 **URLs:** Grafana `http://localhost:3000` · Prometheus `http://localhost:9090` · Alertmanager `http://localhost:9094` · alert-sink `http://localhost:9096` · app `http://localhost:8090`
 
 > **Evidence policy.** Every terminal figure in this report is real command output captured from the running system by `scripts/capture-evidence.py`; the raw text behind each one is in `docs/evidence/NN-*.txt`. Browser figures are headless screenshots of the real Grafana, Prometheus, Alertmanager and alert-sink pages taken during the same session. No output was typed or edited by hand.
@@ -217,16 +217,16 @@ inhibit_rules:
 
 | Incident | How it was caused | Result |
 | :--- | :--- | :--- |
-| A: every shipment fails | `errorRate=1` on all Pods | FastBurn fired at 110 s; `oncall-pager` notified at 111 s; team chat not notified. 4 alerts firing (fast burn, slow burn, probe, naive shadow) → **1 page**: slow burn and probe `inhibitedBy` FastBurn. Resolve message 85 s after the fix |
-| B: 20 % of shipments +1.5 s | latency chaos | p95 **2.09 s** while the mean was **0.29 s**; `ShipPulseHighLatencyP95` → team-chat at 119 s, not the pager; the naive average alert stayed silent; resolved 87 s after the fix |
+| A: every shipment fails | `errorRate=1` on all Pods | FastBurn fired at 125 s; `oncall-pager` notified at 123 s; team chat not notified. 4 alerts firing (fast burn, slow burn, probe, naive shadow) → **1 page**: slow burn and probe `inhibitedBy` FastBurn. Resolve message 75 s after the fix |
+| B: 20 % of shipments +1.5 s | latency chaos | p95 **2.14 s** while the mean was **0.33 s**; `ShipPulseHighLatencyP95` → team-chat at 113 s, not the pager; the naive average alert stayed silent; resolved 87 s after the fix |
 | C: two Pods crash twice | `POST /admin/crash` | `ShipPulsePodRestarting` fired once per Pod; both travelled in one alert group |
-| D: scaled to zero | `kubectl scale --replicas=0` | `ShipPulseDown` paged at 59 s; the black-box probe saw it; the white-box error ratio returned **no data**, so the SLO alert was blind; 0 symptom notifications (inhibited); resolved 33 s after scale-up |
+| D: scaled to zero | `kubectl scale --replicas=0` | `ShipPulseDown` paged at 64 s; the black-box probe saw it; the white-box error ratio returned **no data**, so the SLO alert was blind; 0 symptom notifications (inhibited); resolved 77 s after scale-up (includes the 1m `keep_firing_for`) |
 
 Also checked:
 - every monitoring Pod Ready, 27/27 targets up, 26 rules healthy;
 - all 34 dashboard queries return data;
 - 40 → 40 exact counting;
-- white-box and black-box agree (8.07 vs 7.93 shipments/s);
+- white-box and black-box agree (8.51 vs 8.58 shipments/s);
 - Watchdog heartbeats kept arriving through all incidents.
 
 ![Screenshot 05: validate](screenshots/05-validate.png)  
@@ -301,7 +301,7 @@ Full write-up in [`SELF_LEARNING.md`](SELF_LEARNING.md).
 1. **An alert is a promise to a person.** It should mean "act now". Burn-rate alerts with `for:` are tuned to user impact, not to noise.
 2. **Fired is not delivered.** Without recording delivery, the routing tree is only a guess. alert-sink turned every routing and inhibition claim into a check.
 3. **The absence of data is data.** A dead service has no error ratio, and a dead Alertmanager sends no alerts. `absent()`, a black-box probe and a dead man's switch cover what ratios cannot.
-4. **Averages lie about users.** The mean of 0.29 s hid that one user in five waited about 1.5 s.
+4. **Averages lie about users.** The mean of 0.33 s hid that one user in five waited about 1.5 s.
 5. **Monitoring config is code.** One rule file tested by promtool and applied unchanged, a routing tree tested by amtool, and a dashboard linted and queried in CI.
 
 ## 12. Limitations & Threats to Validity

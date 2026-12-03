@@ -1,0 +1,32 @@
+PS Lab 8> kubectl -n monitoring exec alertmanager-kps-kube-prometheus-stack-alertmanager-0 -c alertmanager -- amtool --alertmanager.url=http://localhost:9093 config routes
+Routing tree:
+.
+└── default-route  receiver: platform-inbox
+    ├── {alertname="Watchdog"}  receiver: deadmans-switch
+    ├── {alertname="InfoInhibitor"}  receiver: blackhole
+    ├── {team="naive"}  receiver: naive-inbox
+    └── {service="shippulse"}  receiver: team-chat
+        ├── {severity="critical"}  receiver: oncall-pager
+        └── {severity="warning"}  receiver: team-chat
+
+PS Lab 8> node scripts/inspect.js sink
+RECEIVER         ALERT                            STATUS      COUNT
+deadmans-switch  Watchdog                         firing      57
+naive-inbox      NaiveHighErrorRate               firing      15
+naive-inbox      NaiveHighErrorRate               resolved    13
+oncall-pager     ShipPulseDown                    firing      2
+oncall-pager     ShipPulseDown                    resolved    3
+oncall-pager     ShipPulseErrorBudgetFastBurn     firing      7
+oncall-pager     ShipPulseErrorBudgetFastBurn     resolved    7
+oncall-pager     ShipPulseSyntheticProbeFailing   firing      2
+oncall-pager     ShipPulseSyntheticProbeFailing   resolved    1
+platform-inbox   KubeAPIErrorBudgetBurn           firing      2
+platform-inbox   KubeAPIErrorBudgetBurn           resolved    2
+team-chat        ShipPulseErrorBudgetSlowBurn     firing      8
+team-chat        ShipPulseErrorBudgetSlowBurn     resolved    6
+team-chat        ShipPulseHighLatencyP95          firing      5
+team-chat        ShipPulseHighLatencyP95          resolved    5
+team-chat        ShipPulsePodRestarting           firing      5
+team-chat        ShipPulsePodRestarting           resolved    3
+dead man's switch: last Watchdog heartbeat 5 s ago (healthy)
+

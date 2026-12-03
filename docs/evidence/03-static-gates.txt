@@ -1,0 +1,67 @@
+PS Lab 8> node --test --test-reporter=spec "tests/*.test.js"
+✔ alert-sink records webhook notifications and answers queries (104.7452ms)
+✔ buildInfo falls back to safe defaults when nothing is stamped (1.8704ms)
+✔ runtimeInfo detects the platform (7.7332ms)
+✔ route labels are a fixed set (bounded cardinality) (0.6692ms)
+✔ chaos parameters are validated and clamped (1.8488ms)
+▶ ShipPulse HTTP contract
+  ✔ /healthz and /readyz are 200 (37.8785ms)
+  ✔ /version reports the build stamp the pipeline verifies (5.8375ms)
+  ✔ /api/info carries student, build and runtime (4.839ms)
+  ✔ FAIL_READINESS=1 makes /readyz 503 but keeps /healthz 200 (8.4902ms)
+  ✔ dashboard is served; path traversal is not (17.9583ms)
+  ✔ writes are rejected outside /api/ship and /admin (7.0711ms)
+  ✔ POST /api/ship creates a shipment and is counted exactly (164.9093ms)
+  ✔ /metrics is valid exposition with RED metrics, build info and chaos gauges (4.6587ms)
+  ✔ chaos errorRate=1 fails every shipment with 500 and counts it (57.8152ms)
+  ✔ chaos latency shows up in the latency histogram (345.3912ms)
+  ✔ admin endpoints disappear when chaos is disabled (4.6184ms)
+✔ ShipPulse HTTP contract (683.6683ms)
+✔ counter renders HELP, TYPE and one line per label set (2.5012ms)
+✔ counters refuse to go down; unknown labels are rejected (0.6743ms)
+✔ label values are escaped (0.8562ms)
+✔ histogram buckets are cumulative and end with +Inf, _sum and _count (1.557ms)
+✔ gauge collect callback runs at scrape time; duplicate names are rejected (0.4213ms)
+ℹ tests 22
+ℹ suites 0
+ℹ pass 22
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1438.3406
+PS Lab 8> npm run lint
+lint: 19/19 files OK
+PS Lab 8> node scripts/check-monitoring.js
+--- promtool check rules
+Checking rules/shippulse.rules.yml
+  SUCCESS: 24 rules found
+Checking rules/naive.rules.yml
+  SUCCESS: 2 rules found
+--- promtool test rules (synthetic series -> expected alerts)
+Processing test file: tests/shippulse.rules.test.yml
+  SUCCESS
+--- amtool check-config
+Checking 'alertmanager/alertmanager.yml'  SUCCESS
+Found:
+ - global config
+ - route
+ - 3 inhibit rules
+ - 6 receivers
+ - 0 templates
+--- amtool route tests (labels -> receiver)
+ok    outage pages on-call                       -> oncall-pager
+ok    fast burn pages on-call                    -> oncall-pager
+ok    slow burn goes to team chat                -> team-chat
+ok    latency goes to team chat                  -> team-chat
+ok    unknown severity still reaches the team    -> team-chat
+ok    shadow alerts never page                   -> naive-inbox
+ok    watchdog feeds the dead man's switch       -> deadmans-switch
+ok    info inhibitor is dropped                  -> blackhole
+ok    platform alerts go to the platform inbox   -> platform-inbox
+routes: 9/9 cases OK
+--- dashboard lint shippulse-slo.json
+dashboard: shippulse-slo.json OK
+--- kubeconform (app manifests + PrometheusRules, CRDs from the datreeio catalog)
+Summary: 13 resources found parsing stdin - Valid: 13, Invalid: 0, Errors: 0, Skipped: 0
+check:monitoring: all checks passed
