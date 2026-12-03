@@ -98,6 +98,8 @@ Every initiative below answers one of these questions with an automated check ag
 
 **A subtlety found by measuring:** inhibition lasts only while the source alert fires. In one run, `ShipPulseDown` resolved and, 15 s later, the black-box probe (whose 1-minute window still contained the outage) paged on-call for an outage that was already over. Fix: `keep_firing_for: 1m` on `ShipPulseDown`, so the cause outlives its symptoms. promtool test 10 pins it.
 
+**A second race, found by `compare:naive`:** in a full outage, the black-box probe paged 15 s *before* `ShipPulseErrorBudgetFastBurn` fired, so the inhibition did not exist yet: 2 pages for one outage. Both alerts had `for: 1m`, but the probe's 1-minute ratio crosses its threshold sooner than the 5-minute burn rate. Fix: `for: 2m` on the probe, so the cause always fires first. A promtool case (probe still pending at 7m) fails on the old rule and passes on the new one. Trade-off: a failure only the probe can see now pages 1 minute later.
+
 ## 7. Initiative 6 — White-box and black-box together
 **Problem:** When the service is completely down, its own metrics vanish, and so does every ratio computed from them.
 
@@ -136,9 +138,10 @@ Every initiative below answers one of these questions with an automated check ag
 - They are labelled `team=naive` and routed to their own inbox, so they never page anyone, but see exactly the same incidents.
 
 **Proven:** `npm run compare:naive`:
-- four 20 s blips: naive flaps TBD times, burn-rate alerts stay silent;
-- 15 % of requests at 1.5 s: the mean stays under the threshold while p95 fires;
-- alert storm: TBD alerts → 1 page.
+- four 20 s blips: naive flaps 4 times (8 notifications); burn-rate alerts never page (peak 12.0x < 14.4x), and open one slow-burn ticket, because about 11 % of shipments really failed;
+- 15 % of requests at 1.5 s: the mean stays at 0.228 s, under the threshold, while p95 is 1.95 s and fires;
+- alert storm: 4 alerts firing → 1 page;
+- Alertmanager down: Prometheus fires and 0 pages arrive; the heartbeat goes stale (176 s) and the delayed page lands 72 s after the restore.
 
 ## 11. Initiative 10 — Runbooks and a demo-able failure toolkit
 - Every alert has a `runbook_url` pointing to a section of `docs/RUNBOOK.md`. Each section says what the alert means, what to check first, and the exact commands.

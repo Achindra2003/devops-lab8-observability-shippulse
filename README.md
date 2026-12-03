@@ -77,7 +77,14 @@ graph LR
 | Rule unit tests | 10 promtool tests (healthy, fast burn, slow burn, blip, tail latency, outage, black-box, crash loop, replicas) |
 | Routing tests | 9/9 amtool cases (labels → receiver) |
 
-Naive vs production (`npm run compare:naive`): flapping on blips, the mean hiding the tail, the alert storm, and a broken alerting path. Results go in `docs/evidence/06-naive-vs-production.txt`.
+Naive vs production (`npm run compare:naive`, 9/9, `docs/evidence/06-naive-vs-production.txt`):
+
+| Experiment | Naive | This design |
+| :--- | :--- | :--- |
+| four 20 s error blips | fires 4 times, 8 notifications | 0 pages (peak burn 12.0x < 14.4x), 1 slow-burn ticket |
+| 15 % of requests at 1.5 s | mean 0.228 s → silent | p95 1.95 s → fires |
+| full outage | 4 alerts firing | 1 page |
+| Alertmanager down | 0 pages, looks healthy | heartbeat stale at 176 s; delayed page 72 s after restore |
 
 ## 4. Quick start
 

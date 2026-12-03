@@ -252,10 +252,10 @@ Result: **19/19**. Page at 103 s, resolve message 60 s after the fix.
 
 | Naive practice | What was measured | What ShipPulse does instead |
 | :--- | :--- | :--- |
-| Raw 1m threshold, no `for:` | four 20 s blips → TBD firing episodes, TBD notifications | burn rate on two windows: 0 notifications, peak burn TBD x < 14.4 |
-| Average latency | 15 % of requests at +1.5 s: mean TBD s (under 500 ms), naive alert silent | p95 TBD s → alert fires |
-| Every alert notifies | full outage: TBD alerts firing | routing + inhibition: 1 page |
-| No dead man's switch | Alertmanager down during an outage: Prometheus fires, 0 pages | heartbeat stale after TBD s; the delayed page arrives after the restore |
+| Raw 1m threshold, no `for:` | four 20 s blips → 4 firing episodes, 8 notifications | burn rate on two windows: 0 pages, peak burn 12.0x < 14.4x; one slow-burn ticket to team chat (≈ 11 % of shipments really failed) |
+| Average latency | 15 % of requests at +1.5 s: mean 0.228 s (under 500 ms), naive alert silent | p95 1.95 s (p99 2.39 s) → alert fires |
+| Every alert notifies | full outage: 4 alerts firing | routing + inhibition: 1 page (`ShipPulseErrorBudgetFastBurn` to `oncall-pager`) |
+| No dead man's switch | Alertmanager down during an outage: Prometheus fires, 0 pages | heartbeat flagged stale (176 s old, threshold 120 s); the delayed page arrives 72 s after the restore |
 
 ![Screenshot 06: naive vs production](screenshots/06-naive-vs-production.png)  
 *Figure 13: `npm run compare:naive`, measured on the live cluster.*
@@ -290,6 +290,7 @@ Full write-up in [`SELF_LEARNING.md`](SELF_LEARNING.md).
 | Healthy-baseline check saw a 50 % error ratio | the previous run's incident was still inside the 5 m window | the warm-up waits for the window to clear — measure the measurement |
 | All 40 test requests hit one Pod | HTTP keep-alive reuses one connection, so kube-proxy balances only once | a new connection per request (`agent: false`) |
 | "One notification carries both Pods" failed | the Pods crossed the threshold in different evaluations; Alertmanager sent the first, then the group update after `group_interval` | the correct assertion is one alert group (one `groupKey`), not one first message |
+| In a full outage the black-box probe paged 15 s **before** `ShipPulseErrorBudgetFastBurn` fired: 2 pages for one outage (first `compare:naive` run) | inhibition only suppresses targets while the source is firing; both alerts had `for: 1m`, and the probe's 1-minute ratio crosses its threshold sooner than the 5-minute burn rate | `for: 2m` on `ShipPulseSyntheticProbeFailing`, so FastBurn always fires first; a promtool case (probe still pending at 7m) fails on the old rule and passes on the new one. Re-run: 4 alerts → 1 page |
 | After an outage, on-call got a page for `ShipPulseSyntheticProbeFailing` 15 s after `ShipPulseDown` resolved | inhibition lasts only while the source fires; the probe's 1-minute window still held the outage when the source cleared | `keep_firing_for: 1m` on `ShipPulseDown`, so the cause outlives its symptoms; promtool test 10 pins it |
 | "One page for one problem" counted an extra notification | a *resolved* message from the previous run's crash loop arrived inside the window | count only *firing* notifications |
 | Alertmanager cluster status `disabled` | one replica has no gossip cluster | accepted for a single replica |
